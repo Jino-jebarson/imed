@@ -1493,7 +1493,8 @@ export default function AdminCrm() {
   const [tabletSearchQuery, setTabletSearchQuery] = useState("");
   const [selectedClassSessionId, setSelectedClassSessionId] = useState("");
   const [classWeek, setClassWeek] = useState(dateInputValue(new Date()));
-  const [classAttendanceDraft, setClassAttendanceDraft] = useState<Record<string, { status: AttendanceStatus; note: string }>>({});
+  const [classAttendanceDraft, setClassAttendanceDraft] = useState<Record<string, Record<string, { status: AttendanceStatus; note: string }>>>({});
+  const [classAttendanceLoadedSessionId, setClassAttendanceLoadedSessionId] = useState("");
   const [googleCalendarStatus, setGoogleCalendarStatus] = useState<GoogleCalendarStatus | null>(null);
   const [calendarSyncing, setCalendarSyncing] = useState(false);
   const [classesGenerating, setClassesGenerating] = useState(false);
@@ -2833,7 +2834,22 @@ export default function AdminCrm() {
     const sessionBatch = batches.find((batch) => batch.name === session.batchName || batch._id === String(session.batchId));
     const teacherOwnsBatch = !isTeacherAccount || sessionBatch?.assignedFaculty?.includes(user?.name || "");
     const sessionStudents = teacherOwnsBatch ? students.filter((student) => student.batch === session.batchName) : [];
-    setClassAttendanceDraft((current) => Object.fromEntries(sessionStudents.map((student) => [student._id, current[student._id] || { status: "Present", note: "" }])));
+    let active = true;
+    setClassAttendanceLoadedSessionId("");
+    void api<Attendance[]>(`/api/admin/class-sessions/${session._id}/attendance`, { headers: authedHeaders }).then((res) => {
+      if (!active) return;
+      const savedByStudent = new Map((res.data || []).map((record) => [String(record.studentId), record]));
+      const sessionDraft: Record<string, { status: AttendanceStatus; note: string }> = Object.fromEntries(sessionStudents.map((student) => {
+        const saved = savedByStudent.get(student._id);
+        return [student._id, { status: saved?.status || "Present", note: saved?.note || "" }];
+      }));
+      setClassAttendanceDraft((current) => ({ ...current, [session._id]: sessionDraft }));
+      setClassAttendanceLoadedSessionId(session._id);
+    }).catch((error) => {
+      if (!active) return;
+      toast.error(error instanceof Error ? error.message : "Unable to load class attendance");
+    });
+    return () => { active = false; };
   }, [selectedClassSessionId, classSessions.length, students.length, batches.length, isTeacherAccount, user?.name]);
   useEffect(() => {
     const counsellorPanels = ["dashboard", "leads", "addlead", "admissions", "mystudents", "profile"];
@@ -3801,7 +3817,8 @@ export default function AdminCrm() {
 
   const saveClassAttendance = async (session: ClassSession, sessionStudents: Student[]) => {
     try {
-      const records = sessionStudents.map((student) => ({ studentId: student._id, status: classAttendanceDraft[student._id]?.status || "Present", note: classAttendanceDraft[student._id]?.note || "" }));
+      const sessionDraft = classAttendanceDraft[session._id] || {};
+      const records = sessionStudents.map((student) => ({ studentId: student._id, status: sessionDraft[student._id]?.status || "Present", note: sessionDraft[student._id]?.note || "" }));
       const res = await api<Attendance[]>(`/api/admin/class-sessions/${session._id}/attendance`, { method: "POST", headers: authedHeaders, body: JSON.stringify({ records }) });
       setAttendance(res.data || []);
       setClassSessions((current) => current.map((item) => item._id === session._id ? { ...item, attendanceMarked: true, studentCount: records.length } : item));
@@ -3822,6 +3839,7 @@ export default function AdminCrm() {
         const updated = res.data || { ...session, attendanceMarked: false, studentCount: 0 };
         setClassSessions((current) => current.map((item) => item._id === session._id ? { ...item, ...updated, attendanceMarked: false, studentCount: 0 } : item));
         setAttendance((current) => current.filter((record) => record.classSessionId !== session._id));
+        setClassAttendanceDraft((current) => ({ ...current, [session._id]: {} }));
         toast.success(res.message || "Attendance cleared");
       },
     });
@@ -5039,7 +5057,7 @@ export default function AdminCrm() {
             {panel === "leads" && <LeadsPanel leads={leads} students={students} batches={visibleBatches} meta={leadMeta} filters={filters} setFilters={setFilters} centres={centreOptions} courses={courseOptions} canAssign={canAssignCounsellors} canDelete={canDeleteRecords} counsellors={actualCounsellors} onSearch={() => loadLeads(1)} onPage={setLeadPage} onPatch={patchLead} onDelete={deleteLead} onEdit={(lead) => openProfile({ type: "lead", data: lead, mode: "edit" }, "leads")} onAddLead={() => setPanel("addlead")} onImportExcel={importLeadExcel} onOpen={openLeadDrawer} onBulkAssignCentre={bulkAssignLeadCentre} onBulkDelete={bulkDeleteLeads} />}
             {panel === "addlead" && <AddLeadPanel centres={centreOptions} courses={courseOptions} allCourses={courses} counsellors={actualCounsellors} onSubmit={addLead} isSuperAdmin={isHeadSuperAdmin} />}
             {panel === "admissions" && <AdmissionsPanel leads={admissionLeads} batches={visibleBatches} canAssign={canAssignCounsellors} counsellors={actualCounsellors} centres={centreOptions} onPatch={patchLead} onConvert={convertLead} onOpen={openLeadDrawer} />}
-            {panel === "batch" && <BatchPanel batches={visibleBatches} students={students} schedules={classSchedulesState} sessions={classSessions} topicProgress={topicProgress} practicalRecords={practicalRecords} studyNotes={studyNotes} npsDashboard={npsDashboard} teachers={teachers} user={user} classWeek={classWeek} setClassWeek={setClassWeek} selectedBatchId={selectedBatchId} setSelectedBatchId={setSelectedBatchId} selectedSessionId={selectedClassSessionId} setSelectedSessionId={setSelectedClassSessionId} initialTab={batchResumeTab} classesGenerating={classesGenerating} attendanceDraft={classAttendanceDraft} setAttendanceDraft={setClassAttendanceDraft} attendanceLogs={attendanceSummaries} selectedAttendanceSummary={selectedAttendanceSummary} attendanceDetailLogs={attendanceDetailLogs} attendanceDetailFilters={attendanceDetailFilters} setAttendanceDetailFilters={setAttendanceDetailFilters} onSelectAttendanceSummary={setSelectedAttendanceSummary} onCreateSchedule={createClassSchedule} onGenerateWeek={generateWeeklyRoster} onSaveAttendance={saveClassAttendance} onResetAttendance={resetClassAttendance} onEditSession={patchClassSession} onTopicProgress={updateTopicProgress} onDeleteTopic={deleteTopicProgress} onCreateBatchPractical={createBatchPractical} onPracticalRecord={updatePracticalRecord} onUploadStudyNote={uploadStudyNote} onDownloadStudyNote={downloadStudyNote} onDeleteStudyNote={deleteStudyNote} onOpen={(student) => { setBatchResumeTab("students"); openProfile({ type: "student", data: student }, "batch"); }} />}
+            {panel === "batch" && <BatchPanel batches={visibleBatches} students={students} schedules={classSchedulesState} sessions={classSessions} topicProgress={topicProgress} practicalRecords={practicalRecords} studyNotes={studyNotes} npsDashboard={npsDashboard} teachers={teachers} user={user} classWeek={classWeek} setClassWeek={setClassWeek} selectedBatchId={selectedBatchId} setSelectedBatchId={setSelectedBatchId} selectedSessionId={selectedClassSessionId} setSelectedSessionId={setSelectedClassSessionId} initialTab={batchResumeTab} classesGenerating={classesGenerating} attendanceDraft={classAttendanceDraft} setAttendanceDraft={setClassAttendanceDraft} attendanceLoadedSessionId={classAttendanceLoadedSessionId} attendanceLogs={attendanceSummaries} selectedAttendanceSummary={selectedAttendanceSummary} attendanceDetailLogs={attendanceDetailLogs} attendanceDetailFilters={attendanceDetailFilters} setAttendanceDetailFilters={setAttendanceDetailFilters} onSelectAttendanceSummary={setSelectedAttendanceSummary} onRefreshAttendance={async () => { await Promise.all([loadAttendanceLogs(), selectedAttendanceSummary ? loadAttendanceDetail(selectedAttendanceSummary) : Promise.resolve()]); }} onCreateSchedule={createClassSchedule} onGenerateWeek={generateWeeklyRoster} onSaveAttendance={saveClassAttendance} onResetAttendance={resetClassAttendance} onEditSession={patchClassSession} onTopicProgress={updateTopicProgress} onDeleteTopic={deleteTopicProgress} onCreateBatchPractical={createBatchPractical} onPracticalRecord={updatePracticalRecord} onUploadStudyNote={uploadStudyNote} onDownloadStudyNote={downloadStudyNote} onDeleteStudyNote={deleteStudyNote} onOpen={(student) => { setBatchResumeTab("students"); openProfile({ type: "student", data: student }, "batch"); }} />}
             {panel === "mystudents" && <StudentsPanel title="My candidates" students={visibleStudents} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "mystudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "mystudents")} />}
             {panel === "allstudents" && <StudentsPanel title="All candidates" students={students} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "allstudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "allstudents")} />}
             {panel === "attendance" && <AttendancePanel students={visibleStudents} attendance={attendance} draft={attendanceDraft} setDraft={setAttendanceDraft} attendanceDate={attendanceDateValue} setAttendanceDate={setAttendanceDateValue} onRefresh={loadAttendance} onSave={saveAttendance} />}
@@ -9082,7 +9100,7 @@ function AlumniPanel({ students, meta, canManage, onPage, onPatch, onOpen }: { s
   );
 }
 
-function BatchPanel({ batches, students, schedules, sessions, topicProgress, practicalRecords, studyNotes, npsDashboard, teachers, user, classWeek, setClassWeek, selectedBatchId, setSelectedBatchId, selectedSessionId, setSelectedSessionId, initialTab, classesGenerating, attendanceDraft, setAttendanceDraft, attendanceLogs, selectedAttendanceSummary, attendanceDetailLogs, attendanceDetailFilters, setAttendanceDetailFilters, onSelectAttendanceSummary, onCreateSchedule, onGenerateWeek, onSaveAttendance, onResetAttendance, onEditSession, onTopicProgress, onDeleteTopic, onCreateBatchPractical, onPracticalRecord, onUploadStudyNote, onDownloadStudyNote, onDeleteStudyNote, onOpen }: { batches: Batch[]; students: Student[]; schedules: ClassSchedule[]; sessions: ClassSession[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; studyNotes: StudyNote[]; npsDashboard: NpsDashboard | null; teachers: Counsellor[]; user: AdminUser | null; classWeek: string; setClassWeek: (value: string) => void; selectedBatchId: string; setSelectedBatchId: (id: string) => void; selectedSessionId: string; setSelectedSessionId: (id: string) => void; initialTab?: AcademicTab; classesGenerating: boolean; attendanceDraft: Record<string, { status: AttendanceStatus; note: string }>; setAttendanceDraft: (value: Record<string, { status: AttendanceStatus; note: string }>) => void; attendanceLogs: AttendanceSummary[]; selectedAttendanceSummary: AttendanceSummary | null; attendanceDetailLogs: Attendance[]; attendanceDetailFilters: AttendanceDetailFilters; setAttendanceDetailFilters: (filters: AttendanceDetailFilters) => void; onSelectAttendanceSummary: (summary: AttendanceSummary | null) => void; onCreateSchedule: (event: FormEvent<HTMLFormElement>) => void | Promise<void>; onGenerateWeek: (batchId?: string, weekOverride?: string) => void; onSaveAttendance: (session: ClassSession, sessionStudents: Student[]) => void; onResetAttendance: (session: ClassSession) => void; onEditSession: (session: ClassSession, updates: Partial<Pick<ClassSession, "startTime" | "endTime" | "faculty" | "note">>) => void; onTopicProgress: (payload: { _id?: string; batchId: string; module: string; topic: string; status: string; faculty?: string }) => void; onDeleteTopic: (topic: TopicProgress) => void; onCreateBatchPractical: (payload: { batchId: string; students: Student[]; practicalName: string; module?: string; faculty?: string }) => void; onPracticalRecord: (payload: { batchId: string; studentId: string; practicalName: string; module?: string; status: string; remarks?: string; faculty?: string }) => void; onUploadStudyNote: (event: FormEvent<HTMLFormElement>, batch: Batch) => void; onDownloadStudyNote: (note: StudyNote) => void; onDeleteStudyNote: (note: StudyNote) => void; onOpen: (student: Student) => void }) {
+function BatchPanel({ batches, students, schedules, sessions, topicProgress, practicalRecords, studyNotes, npsDashboard, teachers, user, classWeek, setClassWeek, selectedBatchId, setSelectedBatchId, selectedSessionId, setSelectedSessionId, initialTab, classesGenerating, attendanceDraft, setAttendanceDraft, attendanceLoadedSessionId, attendanceLogs, selectedAttendanceSummary, attendanceDetailLogs, attendanceDetailFilters, setAttendanceDetailFilters, onSelectAttendanceSummary, onRefreshAttendance, onCreateSchedule, onGenerateWeek, onSaveAttendance, onResetAttendance, onEditSession, onTopicProgress, onDeleteTopic, onCreateBatchPractical, onPracticalRecord, onUploadStudyNote, onDownloadStudyNote, onDeleteStudyNote, onOpen }: { batches: Batch[]; students: Student[]; schedules: ClassSchedule[]; sessions: ClassSession[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; studyNotes: StudyNote[]; npsDashboard: NpsDashboard | null; teachers: Counsellor[]; user: AdminUser | null; classWeek: string; setClassWeek: (value: string) => void; selectedBatchId: string; setSelectedBatchId: (id: string) => void; selectedSessionId: string; setSelectedSessionId: (id: string) => void; initialTab?: AcademicTab; classesGenerating: boolean; attendanceDraft: Record<string, Record<string, { status: AttendanceStatus; note: string }>>; setAttendanceDraft: (value: Record<string, Record<string, { status: AttendanceStatus; note: string }>>) => void; attendanceLoadedSessionId: string; attendanceLogs: AttendanceSummary[]; selectedAttendanceSummary: AttendanceSummary | null; attendanceDetailLogs: Attendance[]; attendanceDetailFilters: AttendanceDetailFilters; setAttendanceDetailFilters: (filters: AttendanceDetailFilters) => void; onSelectAttendanceSummary: (summary: AttendanceSummary | null) => void; onRefreshAttendance: () => Promise<void>; onCreateSchedule: (event: FormEvent<HTMLFormElement>) => void | Promise<void>; onGenerateWeek: (batchId?: string, weekOverride?: string) => void; onSaveAttendance: (session: ClassSession, sessionStudents: Student[]) => void; onResetAttendance: (session: ClassSession) => void; onEditSession: (session: ClassSession, updates: Partial<Pick<ClassSession, "startTime" | "endTime" | "faculty" | "note">>) => void; onTopicProgress: (payload: { _id?: string; batchId: string; module: string; topic: string; status: string; faculty?: string }) => void; onDeleteTopic: (topic: TopicProgress) => void; onCreateBatchPractical: (payload: { batchId: string; students: Student[]; practicalName: string; module?: string; faculty?: string }) => void; onPracticalRecord: (payload: { batchId: string; studentId: string; practicalName: string; module?: string; status: string; remarks?: string; faculty?: string }) => void; onUploadStudyNote: (event: FormEvent<HTMLFormElement>, batch: Batch) => void; onDownloadStudyNote: (note: StudyNote) => void; onDeleteStudyNote: (note: StudyNote) => void; onOpen: (student: Student) => void }) {
   const [academicTab, setAcademicTab] = useState<AcademicTab>(initialTab || "batches");
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<ClassSession | null>(null);
@@ -9111,17 +9129,23 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
   const selectedSessionBatch = selectedSession ? batches.find((batch) => batch.name === selectedSession.batchName || batch._id === String(selectedSession.batchId)) : undefined;
   const teacherOwnsSelectedSessionBatch = !isTeacher || selectedSessionBatch?.assignedFaculty?.includes(user?.name || "");
   const selectedSessionStudents = selectedSession && teacherOwnsSelectedSessionBatch ? students.filter((student) => student.batch === selectedSession.batchName) : [];
+  const sessionAttendanceDraft: Record<string, { status: AttendanceStatus; note: string }> = selectedSession ? attendanceDraft[selectedSession._id] || {} : {};
+  const sessionAttendanceLoaded = selectedSession?._id === attendanceLoadedSessionId;
   const filteredSessionStudents = selectedSessionStudents.filter((student) => {
-    const row = attendanceDraft[student._id] || { status: "Present" as AttendanceStatus, note: "" };
+    const row = sessionAttendanceDraft[student._id] || { status: "Present" as AttendanceStatus, note: "" };
     const search = attendanceSearch.trim().toLowerCase();
     const matchesSearch = !search || [student.fullName, student.admissionNumber, student.phone, student.course, student.centre].some((value) => String(value || "").toLowerCase().includes(search));
     const matchesStatus = attendanceStatusFilter === "All" || row.status === attendanceStatusFilter;
     return matchesSearch && matchesStatus;
   });
   const markAllSelectedSessionPresent = () => {
-    setAttendanceDraft(Object.fromEntries(selectedSessionStudents.map((student) => [student._id, { status: "Present" as AttendanceStatus, note: attendanceDraft[student._id]?.note || "" }])));
+    if (!selectedSession) return;
+    setAttendanceDraft({ ...attendanceDraft, [selectedSession._id]: Object.fromEntries(selectedSessionStudents.map((student) => [student._id, { status: "Present" as AttendanceStatus, note: sessionAttendanceDraft[student._id]?.note || "" }])) });
   };
-  const updateDraft = (studentId: string, updates: Partial<{ status: AttendanceStatus; note: string }>) => setAttendanceDraft({ ...attendanceDraft, [studentId]: { status: updates.status || attendanceDraft[studentId]?.status || "Present", note: updates.note ?? attendanceDraft[studentId]?.note ?? "" } });
+  const updateDraft = (studentId: string, updates: Partial<{ status: AttendanceStatus; note: string }>) => {
+    if (!selectedSession) return;
+    setAttendanceDraft({ ...attendanceDraft, [selectedSession._id]: { ...sessionAttendanceDraft, [studentId]: { status: updates.status || sessionAttendanceDraft[studentId]?.status || "Present", note: updates.note ?? sessionAttendanceDraft[studentId]?.note ?? "" } } });
+  };
   const openClassAttendance = (sessionId: string) => {
     setSelectedSessionId(sessionId);
     setAcademicTab("markAttendance");
@@ -9419,7 +9443,7 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
             {selectedSession ? (
               <div className="class-attendance-shell">
                 <div className="class-attendance-tools">
-                  <button type="button" className="btn btn-soft btn-sm" disabled={!selectedSessionStudents.length} onClick={markAllSelectedSessionPresent}><CheckCircle2 size={14} /> Mark all present</button>
+                  <button type="button" className="btn btn-soft btn-sm" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked || !selectedSessionStudents.length} onClick={markAllSelectedSessionPresent}><CheckCircle2 size={14} /> Mark all present</button>
                   <div className="search-box class-attendance-search"><Search size={14} /><input value={attendanceSearch} onChange={(event) => setAttendanceSearch(event.target.value)} placeholder="Search candidate..." /></div>
                   <div className="pill-tabs class-attendance-filters">
                     <button type="button" className={`pill-tab ${attendanceStatusFilter === "All" ? "active" : ""}`} onClick={() => setAttendanceStatusFilter("All")}>All</button>
@@ -9430,13 +9454,13 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
                   <div className="att-row att-head"><div /><div>Student</div>{attendanceStatuses.map((status) => <div key={status}>{attendanceStatusLabel(status)}</div>)}<div>Note</div></div>
                   {filteredSessionStudents.map((student) => {
                     const fullIndex = selectedSessionStudents.findIndex((item) => item._id === student._id);
-                    const row = attendanceDraft[student._id] || { status: "Present" as AttendanceStatus, note: "" };
+                    const row = sessionAttendanceDraft[student._id] || { status: "Present" as AttendanceStatus, note: "" };
                     return (
                       <div className="att-row" key={student._id}>
                         <div className="cell-sub">{fullIndex + 1}</div>
                         <div className="lead-name-cell"><span className="avatar lead-avatar">{initials(student.fullName)}</span><div><div className="cell-name">{student.fullName}</div><div className="cell-sub">{student.admissionNumber || student.phone}</div></div></div>
-                        {attendanceStatuses.map((status) => <button key={status} className={`att-status-btn ${row.status === status ? `sel-${status.toLowerCase()}` : ""}`} onClick={() => updateDraft(student._id, { status })}>{attendanceStatusLabel(status)}</button>)}
-                        <input className="fbtn att-note" value={row.note} onChange={(event) => updateDraft(student._id, { note: event.target.value })} placeholder="Optional note" />
+                        {attendanceStatuses.map((status) => <button type="button" key={status} disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} className={`att-status-btn ${row.status === status ? `sel-${status.toLowerCase()}` : ""}`} onClick={() => updateDraft(student._id, { status })}>{attendanceStatusLabel(status)}</button>)}
+                        <input className="fbtn att-note" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} value={row.note} onChange={(event) => updateDraft(student._id, { note: event.target.value })} placeholder="Optional note" />
                       </div>
                     );
                   })}
@@ -9448,7 +9472,7 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
                     <span>Showing {filteredSessionStudents.length} of {selectedSessionStudents.length} candidates</span>
                     <div className="class-attendance-actions">
                       {selectedSession.attendanceMarked && <button type="button" className="btn btn-ghost btn-danger-soft" onClick={() => onResetAttendance(selectedSession)}><Trash2 size={14} /> Clear attendance</button>}
-                      <button className="btn btn-primary" disabled={selectedSession.attendanceMarked} onClick={() => onSaveAttendance(selectedSession, selectedSessionStudents)}>{selectedSession.attendanceMarked ? "Attendance saved" : `Save ${selectedSession.nature} attendance`}</button>
+                      <button className="btn btn-primary" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} onClick={() => onSaveAttendance(selectedSession, selectedSessionStudents)}>{!sessionAttendanceLoaded ? "Loading attendance..." : selectedSession.attendanceMarked ? "Attendance saved" : `Save ${selectedSession.nature} attendance`}</button>
                     </div>
                   </div>
                 )}
@@ -9666,7 +9690,7 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
           <div className="academic-log-head">
             <div><h3>{activeBatch ? `${activeBatch.name} attendance logs` : "Attendance logs"}</h3><div className="sub">Per-candidate attendance summary inside this batch</div></div>
           </div>
-          <LogsPanel logs={batchAttendanceLogs} onSelect={openAttendanceDetail} />
+          <LogsPanel logs={batchAttendanceLogs} onSelect={openAttendanceDetail} onRefresh={onRefreshAttendance} />
         </div>
       ) : (
         <AttendanceDetailPanel
@@ -9946,8 +9970,9 @@ function AttendancePanel({ students, draft, setDraft, attendanceDate, setAttenda
   );
 }
 
-function LogsPanel({ logs, onSelect }: { logs: AttendanceSummary[]; onSelect: (summary: AttendanceSummary) => void }) {
+function LogsPanel({ logs, onSelect, onRefresh }: { logs: AttendanceSummary[]; onSelect: (summary: AttendanceSummary) => void; onRefresh?: () => Promise<void> }) {
   const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const normalized = search.trim().toLowerCase();
   const filteredLogs = normalized
     ? logs.filter((log) => [log.studentName, log.studentId, log.course, log.batch].some((value) => String(value || "").toLowerCase().includes(normalized)))
@@ -9958,7 +9983,10 @@ function LogsPanel({ logs, onSelect }: { logs: AttendanceSummary[]; onSelect: (s
       <div className="filter-bar logs-filter-bar">
         <input className="fbtn" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student..." />
         <div className="filter-spacer" />
-        <button className="btn btn-ghost" onClick={() => downloadExcelFile(["Student", "Theory", "Practical", "Present", "Absent", "Late", "Leave", "Total"], filteredLogs.map((log) => [log.studentName || log.studentId, log.theoretical || 0, log.practical || 0, log.present, log.absent, log.late, log.leave, log.total]), "imed-attendance-logs")}><Download size={15} /> Download Excel</button>
+        <div className="flex items-center gap-2">
+          {onRefresh && <button type="button" className="btn btn-ghost" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onRefresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh attendance logs"); } finally { setRefreshing(false); } }}><RefreshCw size={15} className={refreshing ? "spin-icon" : ""} /> {refreshing ? "Refreshing..." : "Refresh"}</button>}
+          <button className="btn btn-ghost" onClick={() => downloadExcelFile(["Student", "Theory", "Practical", "Present", "Absent", "Late", "Leave", "Total"], filteredLogs.map((log) => [log.studentName || log.studentId, log.theoretical || 0, log.practical || 0, log.present, log.absent, log.late, log.leave, log.total]), "imed-attendance-logs")}><Download size={15} /> Download Excel</button>
+        </div>
       </div>
       <div className="card logs-card">
         <div className="table-wrap logs-table-wrap">

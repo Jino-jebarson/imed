@@ -6295,6 +6295,20 @@ app.patch("/api/admin/class-sessions/:id", requireAuth, async (req, res) => {
   res.json({ ok: true, data: updated, message: "Class updated" });
 });
 
+app.get("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, res) => {
+  if (!canUseAttendance(req.user)) return sendError(res, 403, "Attendance is restricted to teacher and admin accounts");
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
+  const session = await ClassSession.findById(req.params.id).lean();
+  if (!session) return sendError(res, 404, "Class session not found");
+  if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
+  const sessionBatch = isTeacherAccount(req.user) ? await Batch.findById(session.batchId).lean() : null;
+  if (isTeacherAccount(req.user) && session.faculty !== req.user.name && !(await teacherCanAccessBatch(req.user, sessionBatch))) {
+    return sendError(res, 403, "Teachers can view attendance only for assigned batch classes");
+  }
+  const attendance = await Attendance.find({ classSessionId: session._id }).sort({ studentName: 1 }).lean();
+  res.json({ ok: true, data: attendance });
+});
+
 app.post("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, res) => {
   if (!canUseAttendance(req.user)) return sendError(res, 403, "Attendance is restricted to teacher and admin accounts");
   if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
