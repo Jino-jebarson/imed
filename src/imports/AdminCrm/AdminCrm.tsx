@@ -3,17 +3,20 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import * as XLSX from "xlsx";
 import { Toaster, toast } from "sonner";
+import { Area, AreaChart, Cell, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Sector, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { FiUpload, FiRefreshCw, FiEye } from "react-icons/fi";
 import IMedCertificate from "./IMedCertificate";
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Award,
   BadgeIndianRupee,
   BadgePercent,
   BarChart3,
+  Ban,
   Bell,
   BookOpen,
   Boxes,
@@ -152,9 +155,10 @@ const defaultBillingEntity = {
 };
 
 type PaginationMeta = { page: number; limit: number; total: number; pages: number; hasPrev: boolean; hasNext: boolean };
-type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string };
+type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string; cancelledSlots?: CancelledClassSlot[] };
 type AdminUser = { name: string; email: string; role: string; franchiseId?: string; googleCalendarConnected?: boolean; googleCalendarEmail?: string };
 type GoogleCalendarStatus = { configured: boolean; connected: boolean; email?: string };
+type TeacherClassAdminContact = { name: string; username: string; role: string };
 type DocumentFile = { originalName?: string; storedName?: string; mimeType?: string; size?: number; uploadedAt?: string };
 type LeadFollowUp = { type?: string; status?: string; scheduledAt?: string; note?: string; by?: string; createdAt?: string };
 type LeadActivity = { type: string; message: string; by?: string; at?: string };
@@ -356,8 +360,9 @@ type Course = { _id: string; name: string; code?: string; fee?: number; duration
 type Counsellor = { _id?: string; name: string; email: string; role: string; franchiseId?: string };
 type Batch = { _id: string; name: string; centre?: string; franchiseId?: string; course?: string; assignedFaculty?: string[]; commenceDate: string };
 type Attendance = { _id?: string; classSessionId?: string; studentId: string; studentName?: string; date?: string; nature?: "Theoretical" | "Practical"; status: "Present" | "Absent" | "Late" | "Leave"; note?: string; centre?: string; franchiseId?: string; batch?: string; course?: string; counsellor?: string; teacher?: string; markedBy?: string };
-type ClassSchedule = { _id: string; batchId: string; batchName: string; course?: string; centre?: string; franchiseId?: string; classType: string; nature: string; faculty: string; days?: string[]; startTime: string; endTime: string; startDate?: string; endDate?: string; note?: string };
-type ClassSession = { _id: string; scheduleId?: string; batchId: string; batchName: string; course?: string; centre?: string; franchiseId?: string; classType: string; nature: string; faculty: string; date: string; startTime: string; endTime: string; studentCount?: number; attendanceMarked?: boolean; googleCalendarEventId?: string; note?: string };
+type ClassSchedule = { _id: string; batchId: string; batchName: string; course?: string; centre?: string; franchiseId?: string; classType: string; nature: string; faculty: string; days?: string[]; startTime: string; endTime: string; startDate?: string; endDate?: string; note?: string; active?: boolean; deactivatedAt?: string; deactivatedBy?: string; deactivationReason?: string; upcomingGeneratedSessions?: number };
+type ClassSession = { _id: string; scheduleId?: string; batchId: string; batchName: string; course?: string; centre?: string; franchiseId?: string; classType: string; nature: string; faculty: string; date: string; startTime: string; endTime: string; studentCount?: number; attendanceMarked?: boolean; googleCalendarEventId?: string; cancelledAt?: string; cancelledBy?: string; cancellationReason?: string; calendarCancellationWarning?: string; note?: string ; restoredAt?: string; restoredBy?: string; restorationReason?: string; calendarRestorationWarning?: string; classActionHistory?: { action: string; reason: string; by: string; at: string }[] };
+type CancelledClassSlot = { _id: string; scheduleId?: string; batchId: string; batchName: string; nature: string; date: string; startTime: string; endTime: string };
 type TopicProgress = { _id?: string; batchId: string; batchName?: string; course?: string; centre?: string; franchiseId?: string; module: string; topic: string; status: "Not Started" | "In Progress" | "Covered"; dateCovered?: string; faculty?: string; updatedBy?: string };
 type PracticalRecord = { _id?: string; batchId: string; batchName?: string; course?: string; centre?: string; franchiseId?: string; practicalName: string; module?: string; studentId: string; studentName?: string; dateConducted?: string; status: "Pending" | "Completed" | "Needs Repeat"; remarks?: string; faculty?: string; updatedBy?: string };
 type StudyNote = { _id: string; batchId: string; batchName?: string; course?: string; centre?: string; franchiseId?: string; title: string; module?: string; description?: string; file?: DocumentFile; referenceUrl?: string; resourceType?: "File" | "Video" | "Reference"; uploadedBy?: string; createdAt?: string };
@@ -379,6 +384,7 @@ type EmiSummary = {
 };
 type Summary = { leadsThisMonth: number; totalLeads: number; enrolled: number; training: number; placed: number; lost: number; students: number; conversion: number; revenue: number; pending: number };
 type AttendanceStatus = Attendance["status"];
+type TeacherDashboardAnalytics = { from: string; to: string; totals: Record<AttendanceStatus, number>; daily: ({ date: string } & Record<AttendanceStatus, number>)[] };
 type DatePreset = "all" | "today" | "yesterday" | "specific";
 type InventorySummary = {
   idCards: number;
@@ -469,7 +475,7 @@ type StatusReportData = {
   filters?: Record<string, string>;
 };
 
-type Panel = "dashboard" | "statusreport" | "leads" | "addlead" | "admissions" | "batch" | "mystudents" | "attendance" | "logs" | "attdetail" | "allstudents" | "finance" | "emi" | "receipts" | "cert" | "alumni" | "internship" | "nps" | "inventory" | "settings" | "profile";
+type Panel = "dashboard" | "statusreport" | "leads" | "addlead" | "admissions" | "batch" | "classmanagement" | "mystudents" | "attendance" | "logs" | "attdetail" | "allstudents" | "finance" | "emi" | "receipts" | "cert" | "alumni" | "internship" | "nps" | "inventory" | "settings" | "profile";
 type AcademicTab = "batches" | "overview" | "students" | "timetable" | "attendance" | "markAttendance" | "topics" | "practicals" | "notes" | "logs" | "detail";
 type RoleScope = "all" | string;
 type ProfileTarget = { type: "lead"; data: Lead; mode?: "view" | "edit" } | { type: "student"; data: Student; mode?: "view" | "edit" } | null;
@@ -628,7 +634,7 @@ const navGroups: { group: string; items: { key: Panel; label: string; icon: Reac
       { key: "admissions", label: "Admissions", icon: <ClipboardList /> },
     ]
   },
-  { group: "Academics", items: [{ key: "batch", label: "Batches", icon: <BookOpen /> }] },
+  { group: "Academics", items: [{ key: "batch", label: "Batches", icon: <BookOpen /> }, { key: "classmanagement", label: "Class management", icon: <CalendarDays /> }] },
   {
     group: "Students", items: [
       { key: "mystudents", label: "My candidates", icon: <UserRound /> },
@@ -668,6 +674,7 @@ const panelTitles: Record<Panel, [string, string]> = {
   addlead: ["Add lead", "Create a new prospective student record"],
   admissions: ["Admissions", "Assign batches and enroll admission-ready leads"],
   batch: ["Batches", "Batch-wise timetable, attendance, topics and practicals"],
+  classmanagement: ["Class management", "Review schedules and cancel upcoming classes with an audit reason"],
   mystudents: ["My candidates", "Candidates assigned to you"],
   attendance: ["Attendance", "Mark attendance for the selected date"],
   logs: ["Attendance logs", "Per-student attendance summary"],
@@ -692,6 +699,13 @@ function dateInputValue(value: Date | string | number = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function scheduleOccurrenceWasCancelled(schedule: ClassSchedule, date: string, cancelledSlots: CancelledClassSlot[]) {
+  return cancelledSlots.some((slot) => dateInputValue(slot.date) === date && (
+    (slot.scheduleId && String(slot.scheduleId) === schedule._id) ||
+    (!slot.scheduleId && String(slot.batchId) === String(schedule.batchId) && slot.startTime === schedule.startTime && slot.nature === schedule.nature)
+  ));
 }
 
 function dateInputValueFromOffset(offsetDays = 0) {
@@ -1467,12 +1481,16 @@ export default function AdminCrm() {
   const [students, setStudents] = useState<Student[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [attendanceSummaries, setAttendanceSummaries] = useState<AttendanceSummary[]>([]);
+  const [teacherDashboardAnalytics, setTeacherDashboardAnalytics] = useState<TeacherDashboardAnalytics | null>(null);
+  const [teacherDashboardAnalyticsStatus, setTeacherDashboardAnalyticsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const teacherDashboardStudentsRequestRef = useRef(0);
   const [attendanceDetailLogs, setAttendanceDetailLogs] = useState<Attendance[]>([]);
   const [selectedAttendanceSummary, setSelectedAttendanceSummary] = useState<AttendanceSummary | null>(null);
   const [attendanceDetailFilters, setAttendanceDetailFilters] = useState<AttendanceDetailFilters>({ dateFrom: "", dateTo: "", status: "", nature: "" });
   const [attendanceDraft, setAttendanceDraft] = useState<Record<string, { status: AttendanceStatus; note: string }>>({});
   const [classSchedulesState, setClassSchedulesState] = useState<ClassSchedule[]>([]);
   const [classSessions, setClassSessions] = useState<ClassSession[]>([]);
+  const [cancelledClassSlots, setCancelledClassSlots] = useState<CancelledClassSlot[]>([]);
   const [topicProgress, setTopicProgress] = useState<TopicProgress[]>([]);
   const [practicalRecords, setPracticalRecords] = useState<PracticalRecord[]>([]);
   const [studyNotes, setStudyNotes] = useState<StudyNote[]>([]);
@@ -1496,6 +1514,7 @@ export default function AdminCrm() {
   const [classAttendanceDraft, setClassAttendanceDraft] = useState<Record<string, Record<string, { status: AttendanceStatus; note: string }>>>({});
   const [classAttendanceLoadedSessionId, setClassAttendanceLoadedSessionId] = useState("");
   const [googleCalendarStatus, setGoogleCalendarStatus] = useState<GoogleCalendarStatus | null>(null);
+  const [teacherClassAdminContact, setTeacherClassAdminContact] = useState<TeacherClassAdminContact | null>(null);
   const [calendarSyncing, setCalendarSyncing] = useState(false);
   const [classesGenerating, setClassesGenerating] = useState(false);
   const [centres, setCentres] = useState<Centre[]>([]);
@@ -1616,6 +1635,7 @@ export default function AdminCrm() {
   const canManageCertificates = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
   const canManageInternships = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
   const canManageNps = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
+  const canViewNpsDashboard = canManageNps || isTeacherAccount;
   const canManageInventory = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
   const canDeleteRecords = isHeadAdmin || isFranchiseSuperAdmin;
   const canDeleteOrRequestCandidate = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
@@ -1665,7 +1685,7 @@ export default function AdminCrm() {
     }
     return batches;
   }, [batches, isHeadSuperAdmin, roleScope, scopedFranchiseId, centres, isCenterAdmin, isHeadBranchAdmin, isCounsellorAccount, isFranchiseUser, centreOptions]);
-  const teacherAssignedBatchNames = visibleBatches.filter((batch) => batch.assignedFaculty?.includes(user?.name || "")).map((batch) => batch.name);
+  const teacherAssignedBatchNames = visibleBatches.filter((batch) => batch.assignedFaculty?.includes(user?.name || "") || classSchedulesState.some((schedule) => schedule.faculty === user?.name && (schedule.batchId ? String(schedule.batchId) === batch._id : schedule.batchName === batch.name))).map((batch) => batch.name);
   const visibleStudents = isOperationsAccount
     ? students
     : (panel === "mystudents" || (isStudentStaffAccount && ["attendance", "dashboard", "internship"].includes(panel)))
@@ -1678,7 +1698,7 @@ export default function AdminCrm() {
   const dateFilterPanels: Panel[] = ["dashboard", "leads", "admissions", "allstudents", "mystudents", "finance", "receipts", "cert", "alumni"];
   const searchPanels: Panel[] = ["dashboard", "leads", "admissions"];
   const showScopeFilter = scopeFilterPanels.includes(panel);
-  const showDateFilter = dateFilterPanels.includes(panel);
+  const showDateFilter = dateFilterPanels.includes(panel) && !(isTeacherAccount && panel === "dashboard");
   const showTopbarSearch = canUseLeads && searchPanels.includes(panel);
   const activeTopbarDate = showDateFilter ? selectedDate : "";
   const activeTopbarDateRef = useRef(activeTopbarDate);
@@ -1967,6 +1987,7 @@ export default function AdminCrm() {
   };
 
   const loadStudents = async (page = studentPage, dateParam?: string) => {
+    if (isTeacherAccount && panel === "dashboard" && dateParam === undefined) return loadTeacherDashboardStudents();
     const effectiveDate = dateParam !== undefined ? dateParam : (showDateFilter ? selectedDate : "");
     const suffix = queryString({
       centre: "",
@@ -1979,6 +2000,21 @@ export default function AdminCrm() {
     const res = await api<Student[]>(`/api/admin/students${suffix}`, { headers: authedHeaders });
     setStudents(res.data || []);
     setStudentMeta(res.meta || null);
+  };
+
+  const loadTeacherDashboardStudents = async () => {
+    const requestId = ++teacherDashboardStudentsRequestRef.current;
+    const makeSuffix = (page: number) => queryString({ franchiseId: scopedFranchiseId, page: String(page), limit: "100" });
+    try {
+      const firstPage = await api<Student[]>(`/api/admin/students${makeSuffix(1)}`, { headers: authedHeaders });
+      const pageCount = Math.max(1, firstPage.meta?.pages || 1);
+      const remainingPages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) => api<Student[]>(`/api/admin/students${makeSuffix(index + 2)}`, { headers: authedHeaders })));
+      if (requestId !== teacherDashboardStudentsRequestRef.current) return;
+      setStudents([...(firstPage.data || []), ...remainingPages.flatMap((page) => page.data || [])]);
+      setStudentMeta(firstPage.meta || null);
+    } catch (error) {
+      if (requestId === teacherDashboardStudentsRequestRef.current) toast.error(error instanceof Error ? error.message : "Unable to load your students");
+    }
   };
 
   const reviewLogbookEntry = async (student: Student, entry: LogbookEntry, verified = true, supervisorRemark?: string) => {
@@ -2022,6 +2058,17 @@ export default function AdminCrm() {
     setAttendanceSummaries(res.data || []);
   };
 
+  const loadTeacherDashboardAnalytics = async () => {
+    setTeacherDashboardAnalyticsStatus("loading");
+    try {
+      const res = await api<TeacherDashboardAnalytics>("/api/admin/teacher-dashboard/analytics?days=90", { headers: authedHeaders });
+      setTeacherDashboardAnalytics(res.data || null);
+      setTeacherDashboardAnalyticsStatus("ready");
+    } catch {
+      setTeacherDashboardAnalytics(null);
+      setTeacherDashboardAnalyticsStatus("error");
+    }
+  };
   const loadAttendanceDetail = async (summary = selectedAttendanceSummary, filtersOverride = attendanceDetailFilters) => {
     if (!summary) return;
     const suffix = queryString({
@@ -2039,17 +2086,18 @@ export default function AdminCrm() {
 
   const loadClassSchedules = async () => {
     if (!canUseAcademics) return;
-    const suffix = queryString({ franchiseId: scopedFranchiseId });
+    const suffix = queryString({ franchiseId: scopedFranchiseId, includeInactive: canManageSettings ? "true" : undefined });
     const res = await api<ClassSchedule[]>(`/api/admin/class-schedules${suffix}`, { headers: authedHeaders });
     setClassSchedulesState(res.data || []);
   };
 
-  const loadClassSessions = async () => {
+  const loadClassSessions = async (weekParam = classWeek) => {
     if (!canUseAcademics) return;
-    const suffix = queryString({ franchiseId: scopedFranchiseId, week: classWeek });
+    const suffix = queryString({ franchiseId: scopedFranchiseId, week: weekParam, includeCancelled: canManageSettings ? "true" : undefined, includeCancelledSlots: isTeacherAccount ? "true" : undefined });
     const res = await api<ClassSession[]>(`/api/admin/class-sessions${suffix}`, { headers: authedHeaders });
     const sessions = res.data || [];
     setClassSessions(sessions);
+    setCancelledClassSlots([...(res.cancelledSlots || []), ...sessions.filter((session) => session.cancelledAt).map(({ _id, scheduleId, batchId, batchName, nature, date, startTime, endTime }) => ({ _id, scheduleId, batchId, batchName, nature, date, startTime, endTime }))]);
     setSelectedClassSessionId((current) => current && sessions.some((session) => session._id === current) ? current : sessions[0]?._id || "");
   };
 
@@ -2075,7 +2123,7 @@ export default function AdminCrm() {
   };
 
   const loadNps = async (page = npsPage) => {
-    if (!canManageNps) {
+    if (!canViewNpsDashboard) {
       setNpsDashboard(null);
       setNpsResponses([]);
       setNpsMeta(null);
@@ -2588,6 +2636,20 @@ export default function AdminCrm() {
     setGoogleCalendarStatus(res.data || null);
   };
 
+  const loadTeacherClassAdminContact = async () => {
+    if (!isTeacherAccount) {
+      setTeacherClassAdminContact(null);
+      return;
+    }
+    try {
+      const res = await api<TeacherClassAdminContact>("/api/admin/teacher-class-admin", { headers: authedHeaders });
+      setTeacherClassAdminContact(res.data || null);
+    } catch (error) {
+      setTeacherClassAdminContact(null);
+      console.error("Unable to load the teacher's class admin contact", error);
+    }
+  };
+
   const loadInventorySummary = async () => {
     if (!canManageInventory) return;
     try {
@@ -2739,7 +2801,7 @@ export default function AdminCrm() {
   const refreshAll = async () => {
     if (!token) return;
     try {
-      await Promise.all([loadMeta(), loadDashboard(), canUseLeads ? Promise.all([loadLeads(1), loadAdmissionPendingCount(), loadAdmissions(), loadFollowUps(), loadAssignedLeads()]) : Promise.resolve(), loadStudents(1), loadDeletionApprovals(), loadCounsellors(), loadTeachers(), isTeacherAccount ? loadGoogleCalendarStatus() : Promise.resolve(), canUseAcademics ? Promise.all([loadClassSchedules(), loadTopicProgress(), loadPracticalRecords(), loadStudyNotes()]) : Promise.resolve(), canManageNps ? loadNps(1) : Promise.resolve(), canManageInventory ? refreshInventory() : Promise.resolve(), (canManageFees || isOperationsAccount) ? Promise.all([loadFeeStats(), loadFeeApprovals(), loadPaymentApprovals(), loadCashDepositApprovals(), loadEmiSummary(), loadReferralsSummary()]) : Promise.resolve()]);
+      await Promise.all([loadMeta(), loadDashboard(), canUseLeads ? Promise.all([loadLeads(1), loadAdmissionPendingCount(), loadAdmissions(), loadFollowUps(), loadAssignedLeads()]) : Promise.resolve(), isTeacherAccount ? loadTeacherDashboardStudents() : loadStudents(1), loadDeletionApprovals(), loadCounsellors(), loadTeachers(), isTeacherAccount ? loadGoogleCalendarStatus() : Promise.resolve(), canUseAcademics ? Promise.all([loadClassSchedules(), loadTopicProgress(), loadPracticalRecords(), loadStudyNotes()]) : Promise.resolve(), canViewNpsDashboard ? loadNps(1) : Promise.resolve(), canManageInventory ? refreshInventory() : Promise.resolve(), (canManageFees || isOperationsAccount) ? Promise.all([loadFeeStats(), loadFeeApprovals(), loadPaymentApprovals(), loadCashDepositApprovals(), loadEmiSummary(), loadReferralsSummary()]) : Promise.resolve()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to load CRM data");
     }
@@ -2765,10 +2827,11 @@ export default function AdminCrm() {
   useEffect(() => {
     if (token && panel === "dashboard") {
       void loadDashboard();
-      void loadStudents(1);
+      if (isTeacherAccount) void loadTeacherDashboardStudents();
+      else void loadStudents(1);
       if (canUseLeads) void loadLeads(1);
     }
-  }, [token, panel, scopedFranchiseId, selectedDate]);
+  }, [token, panel, scopedFranchiseId, selectedDate, isTeacherAccount]);
 
   useEffect(() => { if (token && canUseLeads && (panel === "leads" || panel === "admissions")) void loadLeads(leadPage); }, [token, leadPage, panel, filters.stage, filters.centre, filters.course, filters.counsellor, filters.leadFeedback, canUseLeads, scopedFranchiseId, selectedDate]);
   useEffect(() => { if (token && canUseLeads && (panel === "admissions" || panel === "dashboard")) void loadAdmissionPendingCount(); }, [token, canUseLeads, scopedFranchiseId, panel]);
@@ -2818,8 +2881,18 @@ export default function AdminCrm() {
   useEffect(() => { if (token && canManageSettings) void loadCounsellors(); }, [token, canManageSettings]);
   useEffect(() => { if (token && (canManageSettings || isCounsellorAccount)) void loadTeachers(); }, [token, canManageSettings, isCounsellorAccount]);
   useEffect(() => { if (token && (panel === "attendance" || (isTeacherAccount && panel === "dashboard"))) void loadAttendance(); }, [panel, isTeacherAccount, attendanceDateValue, visibleStudents.length]);
-  useEffect(() => { if (token && (panel === "batch" || (isTeacherAccount && panel === "dashboard"))) { void loadClassSchedules(); void loadClassSessions(); void loadAttendanceLogs(); void loadTopicProgress(); void loadPracticalRecords(); void loadStudyNotes(); } }, [token, panel, scopedFranchiseId, classWeek, canUseAcademics, isTeacherAccount]);
+  useEffect(() => {
+    if (!token || !(panel === "batch" || panel === "classmanagement" || (isTeacherAccount && panel === "dashboard"))) return;
+    void loadClassSchedules();
+    void loadClassSessions(isTeacherAccount && panel === "dashboard" ? dateInputValue() : classWeek);
+    if (isTeacherAccount) void loadTeacherClassAdminContact();
+    if (panel === "batch" || (isTeacherAccount && panel === "dashboard")) {
+      if (isTeacherAccount && panel === "dashboard") void loadTeacherDashboardAnalytics();
+      void loadAttendanceLogs(); void loadTopicProgress(); void loadPracticalRecords(); void loadStudyNotes();
+    }
+  }, [token, panel, scopedFranchiseId, classWeek, canUseAcademics, isTeacherAccount, canManageSettings]);
   useEffect(() => { if (token && panel === "nps" && canManageNps) void loadNps(npsPage); }, [token, panel, canManageNps, scopedFranchiseId, npsPage, npsFilters.q, npsFilters.touchpoint, npsFilters.course, npsFilters.batch, npsFilters.category]);
+  useEffect(() => { if (token && panel === "batch" && isTeacherAccount) void loadNps(1); }, [token, panel, isTeacherAccount, scopedFranchiseId]);
   useEffect(() => { if (token && panel === "logs") void loadAttendanceLogs(); }, [panel, scopedFranchiseId]);
   useEffect(() => { if (token && (panel === "attdetail" || panel === "batch") && selectedAttendanceSummary) void loadAttendanceDetail(); }, [panel, selectedAttendanceSummary?.studentId, attendanceDetailFilters.dateFrom, attendanceDetailFilters.dateTo, attendanceDetailFilters.status, attendanceDetailFilters.nature, scopedFranchiseId]);
   useEffect(() => { if (token && (panel === "inventory" || panel === "dashboard") && canManageInventory) void refreshInventory(); }, [token, panel, canManageInventory, scopedFranchiseId, tabletSearchQuery]);
@@ -2829,6 +2902,7 @@ export default function AdminCrm() {
     }
   }, [token, panel, canViewReports, scopedFranchiseId, reportFilters.timeframe, reportFilters.dateFrom, reportFilters.dateTo, reportFilters.centre, reportFilters.course, reportFilters.status]);
   useEffect(() => {
+    if (!token || !(panel === "batch" || (isTeacherAccount && panel === "dashboard"))) return;
     const session = classSessions.find((item) => item._id === selectedClassSessionId);
     if (!session) return;
     const sessionBatch = batches.find((batch) => batch.name === session.batchName || batch._id === String(session.batchId));
@@ -2850,7 +2924,7 @@ export default function AdminCrm() {
       toast.error(error instanceof Error ? error.message : "Unable to load class attendance");
     });
     return () => { active = false; };
-  }, [selectedClassSessionId, classSessions.length, students.length, batches.length, isTeacherAccount, user?.name]);
+  }, [token, panel, selectedClassSessionId, classSessions.length, students.length, batches.length, isTeacherAccount, user?.name]);
   useEffect(() => {
     const counsellorPanels = ["dashboard", "leads", "addlead", "admissions", "mystudents", "profile"];
     const teacherPanels = ["dashboard", "batch", "mystudents", "alumni", "internship", "profile"];
@@ -2859,18 +2933,20 @@ export default function AdminCrm() {
     if (isTeacherAccount && !teacherPanels.includes(panel)) setPanel("dashboard");
     if (isOperationsAccount && !operationsPanels.includes(panel)) setPanel("dashboard");
     if (!isTeacherAccount && !isOperationsAccount && panel === "batch") setPanel("dashboard");
+    if (!canManageSettings && panel === "classmanagement") setPanel("dashboard");
     if (!canManageFees && ["finance", "emi", "receipts"].includes(panel)) setPanel("dashboard");
     if (!canManageCertificates && panel === "cert") setPanel("dashboard");
     if (!canUseInternship && panel === "internship") setPanel("dashboard");
     if (!(canManageNps || isOperationsAccount) && panel === "nps") setPanel("dashboard");
     if (!canManageInventory && panel === "inventory") setPanel("dashboard");
     if (!canViewReports && panel === "statusreport") setPanel("dashboard");
-  }, [panel, isCounsellorAccount, isTeacherAccount, isOperationsAccount, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports]);
+  }, [panel, isCounsellorAccount, isTeacherAccount, isOperationsAccount, canManageSettings, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports]);
 
   const visibleNavGroups = useMemo(() => navGroups.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
       if (item.key === "statusreport") return canViewReports;
+      if (item.key === "classmanagement") return canManageSettings;
       if (isCounsellorAccount) return ["dashboard", "leads", "addlead", "admissions", "mystudents", "profile"].includes(item.key);
       if (isTeacherAccount) return ["dashboard", "batch", "alumni", "internship", "profile"].includes(item.key);
       if (isOperationsAccount) return ["dashboard", "allstudents", "finance", "emi", "receipts", "cert", "alumni", "internship", "nps", "inventory", "profile"].includes(item.key);
@@ -3766,6 +3842,35 @@ export default function AdminCrm() {
     }
   };
 
+  const deactivateClassSchedule = async (schedule: ClassSchedule, reason: string) => {
+    const res = await api<ClassSchedule>(`/api/admin/class-schedules/${schedule._id}/deactivate`, {
+      method: "POST",
+      headers: authedHeaders,
+      body: JSON.stringify({ reason }),
+    });
+    toast.success(res.message || "Recurring schedule deactivated");
+    await Promise.all([loadClassSchedules(), loadClassSessions()]);
+  };
+
+  const cancelClassSession = async (session: ClassSession, reason: string) => {
+    const res = await api<ClassSession>(`/api/admin/class-sessions/${session._id}/cancel`, {
+      method: "POST",
+      headers: authedHeaders,
+      body: JSON.stringify({ reason }),
+    });
+    toast.success(res.message || "Class cancelled");
+    await Promise.all([loadClassSchedules(), loadClassSessions()]);
+  };
+
+  const restoreClassSession = async (session: ClassSession, reason: string) => {
+    const res = await api<ClassSession>(`/api/admin/class-sessions/${session._id}/restore`, {
+      method: "POST",
+      headers: authedHeaders,
+      body: JSON.stringify({ reason }),
+    });
+    toast.success(res.message || "Class restored");
+    await Promise.all([loadClassSchedules(), loadClassSessions()]);
+  };
   const generateWeeklyRoster = async (batchId = "", weekOverride = classWeek) => {
     if (classesGenerating) return;
     setClassesGenerating(true);
@@ -4161,6 +4266,8 @@ export default function AdminCrm() {
     localStorage.removeItem("imed_crm_token");
     setToken("");
     setUser(null);
+    setSelectedClassSessionId("");
+    setClassAttendanceLoadedSessionId("");
     setProfile(null);
     setLeadDrawer(null);
   };
@@ -5004,7 +5111,7 @@ export default function AdminCrm() {
                   activeBranch={selectedFranchise?.name || (feeCentreFilter !== "all" ? feeCentreFilter : user?.centre || undefined)}
                   onAction={(targetPanel) => setPanel(targetPanel)}
                 />
-                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} isFiltered={Boolean(selectedDate)} />}
+                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} analytics={teacherDashboardAnalytics} analyticsStatus={teacherDashboardAnalyticsStatus} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId, tab) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setBatchResumeTab(tab || "batches"); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} isFiltered={Boolean(selectedDate)} />}
               </>
             )}
             {panel === "statusreport" && canViewReports && (
@@ -5057,7 +5164,8 @@ export default function AdminCrm() {
             {panel === "leads" && <LeadsPanel leads={leads} students={students} batches={visibleBatches} meta={leadMeta} filters={filters} setFilters={setFilters} centres={centreOptions} courses={courseOptions} canAssign={canAssignCounsellors} canDelete={canDeleteRecords} counsellors={actualCounsellors} onSearch={() => loadLeads(1)} onPage={setLeadPage} onPatch={patchLead} onDelete={deleteLead} onEdit={(lead) => openProfile({ type: "lead", data: lead, mode: "edit" }, "leads")} onAddLead={() => setPanel("addlead")} onImportExcel={importLeadExcel} onOpen={openLeadDrawer} onBulkAssignCentre={bulkAssignLeadCentre} onBulkDelete={bulkDeleteLeads} />}
             {panel === "addlead" && <AddLeadPanel centres={centreOptions} courses={courseOptions} allCourses={courses} counsellors={actualCounsellors} onSubmit={addLead} isSuperAdmin={isHeadSuperAdmin} />}
             {panel === "admissions" && <AdmissionsPanel leads={admissionLeads} batches={visibleBatches} canAssign={canAssignCounsellors} counsellors={actualCounsellors} centres={centreOptions} onPatch={patchLead} onConvert={convertLead} onOpen={openLeadDrawer} />}
-            {panel === "batch" && <BatchPanel batches={visibleBatches} students={students} schedules={classSchedulesState} sessions={classSessions} topicProgress={topicProgress} practicalRecords={practicalRecords} studyNotes={studyNotes} npsDashboard={npsDashboard} teachers={teachers} user={user} classWeek={classWeek} setClassWeek={setClassWeek} selectedBatchId={selectedBatchId} setSelectedBatchId={setSelectedBatchId} selectedSessionId={selectedClassSessionId} setSelectedSessionId={setSelectedClassSessionId} initialTab={batchResumeTab} classesGenerating={classesGenerating} attendanceDraft={classAttendanceDraft} setAttendanceDraft={setClassAttendanceDraft} attendanceLoadedSessionId={classAttendanceLoadedSessionId} attendanceLogs={attendanceSummaries} selectedAttendanceSummary={selectedAttendanceSummary} attendanceDetailLogs={attendanceDetailLogs} attendanceDetailFilters={attendanceDetailFilters} setAttendanceDetailFilters={setAttendanceDetailFilters} onSelectAttendanceSummary={setSelectedAttendanceSummary} onRefreshAttendance={async () => { await Promise.all([loadAttendanceLogs(), selectedAttendanceSummary ? loadAttendanceDetail(selectedAttendanceSummary) : Promise.resolve()]); }} onCreateSchedule={createClassSchedule} onGenerateWeek={generateWeeklyRoster} onSaveAttendance={saveClassAttendance} onResetAttendance={resetClassAttendance} onEditSession={patchClassSession} onTopicProgress={updateTopicProgress} onDeleteTopic={deleteTopicProgress} onCreateBatchPractical={createBatchPractical} onPracticalRecord={updatePracticalRecord} onUploadStudyNote={uploadStudyNote} onDownloadStudyNote={downloadStudyNote} onDeleteStudyNote={deleteStudyNote} onOpen={(student) => { setBatchResumeTab("students"); openProfile({ type: "student", data: student }, "batch"); }} />}
+            {panel === "batch" && <BatchPanel batches={visibleBatches} students={students} schedules={classSchedulesState} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} teacherClassAdminContact={teacherClassAdminContact} topicProgress={topicProgress} practicalRecords={practicalRecords} studyNotes={studyNotes} npsDashboard={npsDashboard} teachers={teachers} user={user} classWeek={classWeek} setClassWeek={setClassWeek} selectedBatchId={selectedBatchId} setSelectedBatchId={setSelectedBatchId} selectedSessionId={selectedClassSessionId} setSelectedSessionId={setSelectedClassSessionId} initialTab={batchResumeTab} classesGenerating={classesGenerating} attendanceDraft={classAttendanceDraft} setAttendanceDraft={setClassAttendanceDraft} attendanceLoadedSessionId={classAttendanceLoadedSessionId} attendanceLogs={attendanceSummaries} selectedAttendanceSummary={selectedAttendanceSummary} attendanceDetailLogs={attendanceDetailLogs} attendanceDetailFilters={attendanceDetailFilters} setAttendanceDetailFilters={setAttendanceDetailFilters} onSelectAttendanceSummary={setSelectedAttendanceSummary} onRefreshAttendance={async () => { await Promise.all([loadAttendanceLogs(), selectedAttendanceSummary ? loadAttendanceDetail(selectedAttendanceSummary) : Promise.resolve()]); }} onCreateSchedule={createClassSchedule} onGenerateWeek={generateWeeklyRoster} onSaveAttendance={saveClassAttendance} onResetAttendance={resetClassAttendance} onEditSession={patchClassSession} onTopicProgress={updateTopicProgress} onDeleteTopic={deleteTopicProgress} onCreateBatchPractical={createBatchPractical} onPracticalRecord={updatePracticalRecord} onUploadStudyNote={uploadStudyNote} onDownloadStudyNote={downloadStudyNote} onDeleteStudyNote={deleteStudyNote} onOpen={(student) => { setBatchResumeTab("students"); openProfile({ type: "student", data: student }, "batch"); }} />}
+            {panel === "classmanagement" && canManageSettings && <ClassManagementPanel batches={visibleBatches} centres={centreOptions} schedules={classSchedulesState} sessions={classSessions} week={classWeek} setWeek={setClassWeek} onRefresh={async () => { await Promise.all([loadClassSchedules(), loadClassSessions()]); }} onDeactivateSchedule={deactivateClassSchedule} onCancelSession={cancelClassSession} onRestoreSession={restoreClassSession} />}
             {panel === "mystudents" && <StudentsPanel title="My candidates" students={visibleStudents} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "mystudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "mystudents")} />}
             {panel === "allstudents" && <StudentsPanel title="All candidates" students={students} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "allstudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "allstudents")} />}
             {panel === "attendance" && <AttendancePanel students={visibleStudents} attendance={attendance} draft={attendanceDraft} setDraft={setAttendanceDraft} attendanceDate={attendanceDateValue} setAttendanceDate={setAttendanceDateValue} onRefresh={loadAttendance} onSave={saveAttendance} />}
@@ -7180,6 +7288,7 @@ function DashboardGreetingBanner({
     };
   }, [activeBranch]);
 
+  const isTeacherBanner = user?.role === "teacher" || user?.role === "franchise_teacher";
   const rawName = user?.name?.trim() || "";
   const displayName = rawName ? rawName : "Admin";
 
@@ -7668,7 +7777,7 @@ function DashboardGreetingBanner({
 
   return (
     <div
-      className={`dashboard-greeting-banner ${greetingData.isDark ? "theme-dark" : "theme-light"}`}
+      className={`dashboard-greeting-banner ${greetingData.isDark ? "theme-dark" : "theme-light"} ${isTeacherBanner ? "teacher-dashboard-hero" : ""}`}
       style={{
         background: greetingData.bg,
         borderColor: greetingData.borderColor,
@@ -7892,135 +8001,166 @@ function MetricCard({ label, value, dot, delta, down = false, valueColor }: { la
   return <div className="metric-card"><div className="m-label"><span className="m-dot" style={{ background: dot }} />{label}</div><div className="m-value" style={valueColor ? { color: valueColor } : undefined}>{value}</div><div className={`m-delta ${down ? "down" : "up"}`}>{delta}</div></div>;
 }
 
-function TeacherDashboardPanel({ batches, students, sessions, schedules, topicProgress, practicalRecords, user, googleCalendarStatus, calendarSyncing, onConnectCalendar, onDisconnectCalendar, onSyncCalendar, onOpenStudent, onOpenBatch }: { batches: Batch[]; students: Student[]; sessions: ClassSession[]; schedules: ClassSchedule[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; user: AdminUser | null; googleCalendarStatus: GoogleCalendarStatus | null; calendarSyncing: boolean; onConnectCalendar: () => void; onDisconnectCalendar: () => void; onSyncCalendar: () => void; onOpenStudent: (student: Student) => void; onOpenBatch: (batchId: string, sessionId?: string) => void }) {
-  const teacherName = user?.name || "";
+function TeacherDashboardPanel({ batches, students, sessions, schedules, cancelledClassSlots, topicProgress, practicalRecords, analytics, analyticsStatus = "idle", user, googleCalendarStatus, calendarSyncing, onConnectCalendar, onDisconnectCalendar, onSyncCalendar, onOpenStudent, onOpenBatch }: { batches: Batch[]; students: Student[]; sessions: ClassSession[]; schedules: ClassSchedule[]; cancelledClassSlots: CancelledClassSlot[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; analytics: TeacherDashboardAnalytics | null; analyticsStatus?: "idle" | "loading" | "ready" | "error"; user: AdminUser | null; googleCalendarStatus: GoogleCalendarStatus | null; calendarSyncing: boolean; onConnectCalendar: () => void; onDisconnectCalendar: () => void; onSyncCalendar: () => void; onOpenStudent: (student: Student) => void; onOpenBatch: (batchId: string, sessionId?: string, tab?: AcademicTab) => void }) {
+  const [showAllTodayClasses, setShowAllTodayClasses] = useState(false);
+  const [showAllPendingUpdates, setShowAllPendingUpdates] = useState(false);
+  const [showAllStudents, setShowAllStudents] = useState(false);
+  const [showAllBatches, setShowAllBatches] = useState(false);
+  const [showAllAcademicProgress, setShowAllAcademicProgress] = useState(false);
+  const [activeAttendanceSlice, setActiveAttendanceSlice] = useState<number | null>(null);
+  const [attendancePeriod, setAttendancePeriod] = useState<"last7" | "thisMonth" | "lastMonth" | "custom">("last7");
+  const [customAttendanceFrom, setCustomAttendanceFrom] = useState(dateInputValueFromOffset(-6));
+  const [customAttendanceTo, setCustomAttendanceTo] = useState(dateInputValue());
+  const [pieAttendancePeriod, setPieAttendancePeriod] = useState<"last30" | "last7" | "thisMonth" | "lastMonth">("last30");
+  const teacherName = user?.name || "Teacher";
   const today = dateInputValue();
   const todayDay = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(new Date());
-  const assignedBatches = batches.filter((batch) => batch.assignedFaculty?.includes(teacherName) || schedules.some((schedule) => schedule.faculty === teacherName && (String(schedule.batchId) === batch._id || schedule.batchName === batch.name)));
-  const assignedBatchNames = assignedBatches.map((batch) => batch.name);
-  const todaySessions = sessions
-    .filter((session) => assignedBatchNames.includes(session.batchName) && dateInputValue(session.date) === today)
-    .sort((a, b) => `${a.startTime}-${a.batchName}`.localeCompare(`${b.startTime}-${b.batchName}`));
-  const todaySchedulePreview = schedules
-    .filter((schedule) => assignedBatchNames.includes(schedule.batchName) && schedule.classType === "Regular Class" && schedule.days?.includes(todayDay))
-    .filter((schedule) => !todaySessions.some((session) => String(session.scheduleId || "") === schedule._id || (session.batchName === schedule.batchName && session.startTime === schedule.startTime)))
-    .sort((a, b) => `${a.startTime}-${a.batchName}`.localeCompare(`${b.startTime}-${b.batchName}`));
-  const pendingAttendance = todaySessions.filter((session) => !session.attendanceMarked);
-  const pendingTopics = topicProgress.filter((topic) => assignedBatchNames.includes(topic.batchName || "") && topic.status !== "Covered");
-  const pendingPracticals = practicalRecords.filter((record) => assignedBatchNames.includes(record.batchName || "") && record.status !== "Completed");
-  const activeStudents = students.filter((student) => assignedBatchNames.includes(student.batch || ""));
-
+  const assignedBatches = batches.filter((batch) => batch.assignedFaculty?.includes(teacherName) || schedules.some((schedule) => schedule.faculty === teacherName && (schedule.batchId ? String(schedule.batchId) === batch._id : schedule.batchName === batch.name)));
+  const recordMatchesBatch = (record: { batchId?: string; batchName?: string; batch?: string; franchiseId?: string; centre?: string; course?: string }, batch: Batch) => {
+    if (record.batchId) return String(record.batchId) === batch._id;
+    const recordName = record.batchName || record.batch || "";
+    if (!recordName || recordName !== batch.name) return false;
+    const candidates = assignedBatches.filter((candidate) => candidate.name === recordName
+      && (!record.franchiseId || !candidate.franchiseId || String(record.franchiseId) === String(candidate.franchiseId))
+      && (!record.centre || !candidate.centre || record.centre.trim().toLowerCase() === candidate.centre.trim().toLowerCase())
+      && (!record.course || !candidate.course || courseShortCode(record.course) === courseShortCode(candidate.course)));
+    return candidates.length === 1 && candidates[0]._id === batch._id;
+  };
+  const batchMatches = (record: { batchId?: string; batchName?: string; batch?: string; franchiseId?: string; centre?: string; course?: string }) => assignedBatches.some((batch) => recordMatchesBatch(record, batch));
+  const todaySessions = sessions.filter((session) => session.faculty === teacherName && batchMatches(session) && dateInputValue(session.date) === today).sort((a, b) => `${a.startTime}-${a.batchName}`.localeCompare(`${b.startTime}-${b.batchName}`));
+  const todaySchedulePreview = schedules.filter((schedule) => {
+    if (schedule.faculty !== teacherName || !batchMatches(schedule)) return false;
+    if (schedule.classType === "One-time Class") return Boolean(schedule.startDate && dateInputValue(schedule.startDate) === today);
+    if (!schedule.days?.includes(todayDay)) return false;
+    if (schedule.startDate && dateInputValue(schedule.startDate) > today) return false;
+    if (schedule.endDate && dateInputValue(schedule.endDate) < today) return false;
+    return true;
+  }).filter((schedule) => !scheduleOccurrenceWasCancelled(schedule, today, cancelledClassSlots)).filter((schedule) => !todaySessions.some((session) => String(session.scheduleId || "") === schedule._id || (String(session.batchId) === String(schedule.batchId) && session.startTime === schedule.startTime && session.nature === schedule.nature))).sort((a, b) => `${a.startTime}-${a.batchName}`.localeCompare(`${b.startTime}-${b.batchName}`));
+  const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const timeToMinutes = (value: string) => { const [hours, minutes] = value.split(":").map(Number); return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null; };
+  const pendingAttendance = todaySessions.filter((session) => { const end = timeToMinutes(session.endTime); return !session.attendanceMarked && end !== null && end <= currentMinutes; });
+  const pendingTopics = topicProgress.filter((topic) => batchMatches(topic) && topic.status !== "Covered");
+  const pendingPracticals = practicalRecords.filter((record) => batchMatches(record) && record.status !== "Completed");
+  const pendingUpdateCount = pendingTopics.length + pendingPracticals.length;
+  const todayClassCount = todaySessions.length + todaySchedulePreview.length;
+  const activeStudents = students.filter((student) => normalizeStudentStatus(student.status) !== "Dropped" && batchMatches(student));
+  const attendanceColors: Record<AttendanceStatus, string> = { Present: "#1769f5", Absent: "#ef5966", Late: "#f59e0b", Leave: "#8b5cf6" };
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const previousMonthEndDate = new Date(now.getFullYear(), now.getMonth(), 0);
+  const previousMonthStartDate = new Date(previousMonthEndDate.getFullYear(), previousMonthEndDate.getMonth(), 1);
+  const previousMonthStart = dateInputValue(previousMonthStartDate);
+  const previousMonthEnd = dateInputValue(previousMonthEndDate);
+  const trendLast7Start = new Date(`${today}T00:00:00`); trendLast7Start.setDate(trendLast7Start.getDate() - 6);
+  const selectedAttendanceFrom = attendancePeriod === "last7" ? dateInputValue(trendLast7Start) : attendancePeriod === "thisMonth" ? monthStart : attendancePeriod === "lastMonth" ? previousMonthStart : customAttendanceFrom;
+  const selectedAttendanceTo = attendancePeriod === "thisMonth" || attendancePeriod === "last7" ? today : attendancePeriod === "lastMonth" ? previousMonthEnd : customAttendanceTo;
+  const periodLabel = attendancePeriod === "last7" ? "Last 7 Days" : attendancePeriod === "thisMonth" ? "This Month" : attendancePeriod === "lastMonth" ? "Last Month" : "Custom Range";
+  const selectedAttendanceDays = (analytics?.daily || []).filter((item) => item.date >= selectedAttendanceFrom && item.date <= selectedAttendanceTo);
+  const attendanceTotals = selectedAttendanceDays.reduce((totals, item) => {
+    (Object.keys(totals) as AttendanceStatus[]).forEach((status) => { totals[status] += Number(item[status] || 0); });
+    return totals;
+  }, { Present: 0, Absent: 0, Late: 0, Leave: 0 } as Record<AttendanceStatus, number>);
+  const pieLast7Start = new Date(`${today}T00:00:00`); pieLast7Start.setDate(pieLast7Start.getDate() - 6);
+  const pieLast30Start = new Date(`${today}T00:00:00`); pieLast30Start.setDate(pieLast30Start.getDate() - 29);
+  const pieRangeFrom = pieAttendancePeriod === "last7" ? dateInputValue(pieLast7Start) : pieAttendancePeriod === "last30" ? dateInputValue(pieLast30Start) : pieAttendancePeriod === "thisMonth" ? monthStart : previousMonthStart;
+  const pieRangeTo = pieAttendancePeriod === "lastMonth" ? previousMonthEnd : today;
+  const piePeriodLabel = pieAttendancePeriod === "last7" ? "Last 7 Days" : pieAttendancePeriod === "last30" ? "Last 30 Days" : pieAttendancePeriod === "thisMonth" ? "This Month" : "Last Month";
+  const pieDays = (analytics?.daily || []).filter((item) => item.date >= pieRangeFrom && item.date <= pieRangeTo);
+  const pieTotals = pieDays.reduce((totals, item) => { (Object.keys(totals) as AttendanceStatus[]).forEach((status) => { totals[status] += Number(item[status] || 0); }); return totals; }, { Present: 0, Absent: 0, Late: 0, Leave: 0 } as Record<AttendanceStatus, number>);
+  const attendanceChartRows = (["Present", "Absent", "Late", "Leave"] as AttendanceStatus[]).map((name) => ({ name: name === "Leave" ? "Excused" : name, value: pieTotals[name], color: attendanceColors[name] })).filter((row) => row.value > 0);
+  const attendanceRecordCount = attendanceChartRows.reduce((sum, item) => sum + item.value, 0);
+  const attendanceEligibleCount = pieTotals.Present + pieTotals.Absent + pieTotals.Late;
+  const presentPercent = attendanceEligibleCount ? Number((((pieTotals.Present + pieTotals.Late) / attendanceEligibleCount) * 100).toFixed(1)) : 0;
+  const attendanceTrend = selectedAttendanceDays.map((item) => {
+    const day = new Date(`${item.date}T00:00:00`);
+    return { date: item.date, label: day.toLocaleDateString("en-IN", { month: "short", day: "2-digit" }), Present: Number(item.Present || 0), Absent: Number(item.Absent || 0), Late: Number(item.Late || 0), Excused: Number(item.Leave || 0) };
+  });
+  const academicProgress = assignedBatches.map((batch) => {
+    const batchTopics = topicProgress.filter((item) => String(item.batchId) === batch._id);
+    const batchPracticals = practicalRecords.filter((item) => String(item.batchId) === batch._id);
+    return { batch, coveredTopics: batchTopics.filter((item) => item.status === "Covered").length, topicCount: batchTopics.length, completedPracticals: batchPracticals.filter((item) => item.status === "Completed").length, practicalCount: batchPracticals.length };
+  });
+  const todayClassEntries = [...todaySessions.map((item) => ({ key: item._id, type: "session" as const, batchName: item.batchName, course: item.course, nature: item.nature, startTime: item.startTime, endTime: item.endTime, attendanceMarked: item.attendanceMarked, sessionId: item._id, batchId: String(item.batchId || "") })), ...todaySchedulePreview.map((item) => ({ key: item._id, type: "schedule" as const, batchName: item.batchName, course: item.course, nature: item.nature, startTime: item.startTime, endTime: item.endTime, attendanceMarked: false, sessionId: "", batchId: String(item.batchId || "") }))].sort((left, right) => left.startTime.localeCompare(right.startTime));
+  const visibleTodayClasses = showAllTodayClasses ? todayClassEntries : todayClassEntries.slice(0, 2);
+  const pendingUpdateEntries = [
+    ...pendingTopics.map((record) => ({ type: "topic" as const, record, key: `topic-${record.batchId}-${record.module}-${record.topic}`, priority: record.status === "Not Started" ? 1 : 2 })),
+    ...pendingPracticals.map((record) => ({ type: "practical" as const, record, key: `practical-${record.batchId}-${record.practicalName}-${record.studentId}`, priority: record.status === "Needs Repeat" ? 0 : 1 })),
+  ].sort((left, right) => left.priority - right.priority || left.key.localeCompare(right.key));
+  const visiblePendingUpdates = showAllPendingUpdates ? pendingUpdateEntries : pendingUpdateEntries.slice(0, 2);
   return (
-    <>
-      <div className="grid-metrics">
-        <MetricCard label="Assigned batches" value={assignedBatches.length} dot="#4F6BFF" delta="linked to my faculty account" />
-        <MetricCard label="Today classes" value={todaySessions.length + todaySchedulePreview.length} dot="#17A673" delta={formatDate(today)} />
-        <MetricCard label="Attendance pending" value={pendingAttendance.length} dot="#F5A524" delta="classes not marked" down={pendingAttendance.length > 0} />
-        <MetricCard label="Topics pending" value={pendingTopics.length} dot="#8B5CF6" delta="not covered yet" down={pendingTopics.length > 0} />
-        <MetricCard label="Practicals pending" value={pendingPracticals.length} dot="#14B8A6" delta="student records" down={pendingPracticals.length > 0} />
-      </div>
+    <div className="space-y-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          { label: "Total People", value: activeStudents.length, note: "Students in my batches", tone: "text-blue-700", tint: "bg-blue-50", icon: <Users size={17} /> },
+          { label: "Today’s Classes", value: todayClassCount, note: `${todaySessions.filter((item) => item.attendanceMarked).length} attendance marked`, tone: "text-emerald-700", tint: "bg-emerald-50", icon: <CalendarDays size={17} /> },
+          { label: "Attendance Pending", value: pendingAttendance.length, note: "Completed classes not marked", tone: "text-orange-700", tint: "bg-orange-50", icon: <AlertCircle size={17} /> },
+          { label: "Academic Updates", value: pendingUpdateCount, note: "Topics and practicals to review", tone: "text-violet-700", tint: "bg-violet-50", icon: <BookOpen size={17} /> },
+        ].map((metric) => <article key={metric.label} className="rounded-xl border border-indigo-100/80 bg-white p-3 shadow-sm sm:p-4"><div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-semibold text-slate-500">{metric.label}</span><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${metric.tint} ${metric.tone}`}>{metric.icon}</span></div><div className="mt-1 text-3xl font-bold leading-none text-slate-900">{metric.value}</div><p className={`mt-2 truncate text-xs font-medium ${metric.tone}`}>{metric.note}</p></article>)}
+      </section>
 
-      <div className="card calendar-connect-card">
-        <div>
-          <h3>Google Calendar</h3>
-          <div className="sub">
-            {!googleCalendarStatus?.configured
-              ? "Google Calendar API credentials are not configured."
-              : googleCalendarStatus.connected
-                ? `Connected${googleCalendarStatus.email ? ` as ${googleCalendarStatus.email}` : ""}. Generated classes sync automatically.`
-                : "Connect once to sync generated class dates to your calendar."}
+      <section className="grid items-stretch gap-3 xl:grid-cols-2">
+        <article className="teacher-analytics-card overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-[0_8px_28px_rgba(30,64,175,0.07)]">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-600"><Users size={19} /></span><div><h3 className="text-base font-bold tracking-tight text-slate-900">Attendance Overview</h3><p className="mt-1 text-xs text-slate-500">Overall attendance for your classes</p></div></div><details className="group relative shrink-0">
+            <summary className="inline-flex h-10 w-[148px] cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 shadow-sm marker:content-none">{piePeriodLabel}<ChevronDown size={14} className="ml-2 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180" /></summary>
+            <div className="absolute right-0 top-full z-30 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">{([{ key: "last7", label: "Last 7 Days" }, { key: "last30", label: "Last 30 Days" }, { key: "thisMonth", label: "This Month" }, { key: "lastMonth", label: "Last Month" }] as const).map((option) => <button type="button" key={option.key} onClick={(event) => { setPieAttendancePeriod(option.key); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }} className={pieAttendancePeriod === option.key ? "block w-full rounded-lg bg-blue-50 px-3 py-2 text-left text-xs font-semibold text-blue-700 hover:transform-none hover:filter-none" : "block w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-700 hover:transform-none hover:filter-none"}>{option.label}</button>)}</div>
+          </details></div>
+          <div className="grid min-h-[210px] items-center justify-center gap-2 px-4 py-3 sm:grid-cols-[minmax(190px,245px)_minmax(170px,220px)] sm:px-5">
+            {attendanceRecordCount ? <><div className="relative mx-auto h-[220px] w-full max-w-[245px] cursor-pointer"><div className="teacher-pie-motion"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={attendanceChartRows} dataKey="value" nameKey="name" innerRadius={56} outerRadius={80} paddingAngle={3} stroke="none" isAnimationActive={false} activeIndex={activeAttendanceSlice ?? undefined} activeShape={(props: any) => <Sector {...props} outerRadius={props.outerRadius + 4} />} onMouseEnter={(_, index) => setActiveAttendanceSlice(index)} onMouseLeave={() => setActiveAttendanceSlice(null)}>{attendanceChartRows.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie></PieChart></ResponsiveContainer></div><div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><strong className="text-3xl font-bold tracking-tight text-slate-800">{attendanceEligibleCount ? `${presentPercent}%` : "—"}</strong><span className="mt-1 text-[10px] font-semibold text-slate-500">Attendance rate</span></div></div><div className="border-l-0 border-slate-100 sm:border-l sm:pl-5"><div className="grid gap-3">{(["Present", "Absent", "Late", "Leave"] as AttendanceStatus[]).map((status) => { const count = pieTotals[status]; const percent = attendanceRecordCount ? Number(((count / attendanceRecordCount) * 100).toFixed(1)) : 0; return <div key={status} className="flex items-center justify-between gap-2"><span className="flex items-center gap-2 text-xs font-medium text-slate-600"><i className="h-2.5 w-2.5 rounded-full" style={{ background: attendanceColors[status] }} />{status === "Leave" ? "Excused" : status}</span><span className="flex items-center gap-2"><b className="min-w-8 text-right text-sm font-semibold text-slate-800">{count}</b><span className={`min-w-[48px] rounded-full px-2 py-1 text-center text-[10px] font-bold ${status === "Present" ? "bg-emerald-50 text-emerald-600" : status === "Absent" ? "bg-rose-50 text-rose-600" : status === "Late" ? "bg-amber-50 text-amber-600" : "bg-violet-50 text-violet-600"}`}>{percent}%</span></span></div>; })}</div></div><p className="col-span-full mx-1 rounded-lg bg-slate-50 px-3 py-2.5 text-center text-xs leading-5 text-slate-500">Late arrivals count as attended. Excused absences are excluded from the attendance rate.</p></> : <div className="col-span-full flex min-h-[220px] flex-col items-center justify-center text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 text-blue-600"><CalendarDays size={21} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">{analyticsStatus === "loading" ? "Loading attendance data…" : analyticsStatus === "error" ? "Attendance data unavailable" : `No attendance data for ${piePeriodLabel.toLowerCase()}`}</h4><p className="mt-1 max-w-xs text-xs text-slate-500">{analyticsStatus === "error" ? "Refresh the dashboard to try again." : "Excused records are shown separately and do not reduce the attendance rate."}</p></div>}
           </div>
-        </div>
-        {googleCalendarStatus?.configured && (
-          googleCalendarStatus.connected
-            ? <div className="calendar-connect-actions"><button type="button" className="btn btn-primary btn-sm" disabled={calendarSyncing} onClick={onSyncCalendar}>{calendarSyncing ? <RefreshCw size={14} className="spin-icon" /> : <CalendarDays size={14} />} {calendarSyncing ? "Syncing..." : "Sync classes"}</button><button type="button" className="btn btn-ghost btn-sm" disabled={calendarSyncing} onClick={onDisconnectCalendar}>Disconnect</button></div>
-            : <button type="button" className="btn btn-primary btn-sm" onClick={onConnectCalendar}><CalendarDays size={14} /> Connect calendar</button>
-        )}
-      </div>
+          {attendanceRecordCount > 0 && <div className={`mx-4 mb-3 flex items-center gap-3 rounded-xl px-3 py-2.5 ${!attendanceEligibleCount ? "bg-slate-50 text-slate-600" : presentPercent >= 80 ? "bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-700" : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-700"}`}><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white shadow-sm"><CheckCircle2 size={17} /></span><div><div className="text-xs font-bold">{!attendanceEligibleCount ? "No eligible attendance records" : presentPercent >= 80 ? "Great! Attendance is on track" : "Attendance needs attention"}</div><p className="mt-0.5 text-[10px] opacity-80">{!attendanceEligibleCount ? "Excused records are excluded from the attendance rate." : presentPercent >= 80 ? "You’re maintaining strong attendance across your classes." : "Review attendance and follow up with students who need support."}</p></div></div>}
+        </article>
 
-      <div className="card teacher-batches-card">
-        <div className="card-head"><div><h3>My batches</h3><div className="sub">Assigned batches from admin settings</div></div></div>
-        <div className="card-body batch-card-grid teacher-batch-grid">
-          {assignedBatches.map((batch) => {
-            const studentCount = activeStudents.filter((student) => student.batch === batch.name).length;
-            const batchPendingTopics = pendingTopics.filter((topic) => topic.batchName === batch.name).length;
-            const batchPendingPracticals = pendingPracticals.filter((record) => record.batchName === batch.name).length;
-            return (
-              <button type="button" key={batch._id} className="batch-select-card" onClick={() => onOpenBatch(batch._id)}>
-                <div className="batch-select-top"><span className="tag blue">{courseShortCode(batch.course)}</span><span className="cell-sub">{batch.centre || "-"}</span></div>
-                <h3>{batch.name}</h3>
-                <div className="cell-sub">Open batch detail for timetable, attendance and progress</div>
-                <div className="batch-select-stats">
-                  <span><b>{studentCount}</b> students</span>
-                  <span><b>{batchPendingTopics}</b> topics</span>
-                  <span><b>{batchPendingPracticals}</b> practicals</span>
-                </div>
-              </button>
-            );
-          })}
-          {!assignedBatches.length && <div className="batch-empty-card"><div className="empty-state"><h4>No assigned batches</h4><p>Ask admin to assign faculty in batch settings.</p></div></div>}
-        </div>
-      </div>
+        <article className="teacher-analytics-card overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-[0_8px_28px_rgba(30,64,175,0.07)]">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><TrendingUp size={19} /></span><div className="min-w-0"><h3 className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900">Attendance Trend</h3><p className="mt-1 truncate whitespace-nowrap text-[11px] text-slate-500">Daily attendance over the selected period</p></div></div><details className="group relative shrink-0">
+            <summary className="inline-flex h-10 w-[148px] cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 shadow-sm marker:content-none">{periodLabel}<ChevronDown size={14} className="ml-2 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180" /></summary>
+            <div className="absolute right-0 top-full z-30 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">{([{ key: "last7", label: "Last 7 Days" }, { key: "thisMonth", label: "This Month" }, { key: "lastMonth", label: "Last Month" }, { key: "custom", label: "Custom" }] as const).map((range) => <button type="button" key={range.key} onClick={(event) => { setAttendancePeriod(range.key); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }} className={attendancePeriod === range.key ? "block w-full rounded-lg bg-blue-50 px-3 py-2 text-left text-xs font-semibold text-blue-700 hover:transform-none hover:filter-none" : "block w-full rounded-lg px-3 py-2 text-left text-xs text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-700 hover:transform-none hover:filter-none"}>{range.label}</button>)}</div>
+          </details></div>
+          {attendancePeriod === "custom" && <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3"><label className="text-[10px] font-medium text-slate-500">From <input type="date" min={analytics?.from} max={customAttendanceTo || today} value={customAttendanceFrom} onChange={(event) => setCustomAttendanceFrom(event.target.value)} className="ml-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" /></label><label className="text-[10px] font-medium text-slate-500">To <input type="date" min={customAttendanceFrom} max={today} value={customAttendanceTo} onChange={(event) => setCustomAttendanceTo(event.target.value)} className="ml-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" /></label></div>}
+          <div className="px-4 pb-4 pt-3 sm:px-5"><div className="mb-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[10px] font-medium text-slate-500"><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-blue-600" />Present</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-rose-500" />Absent</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-amber-500" />Late</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-violet-500" />Excused</span></div><div className="cursor-pointer rounded-2xl border border-slate-100 bg-gradient-to-b from-blue-50/60 to-white px-1 py-2">{attendanceTrend.some((item) => item.Present > 0 || item.Absent > 0 || item.Late > 0 || item.Excused > 0) ? <ResponsiveContainer width="100%" height={285}><LineChart data={attendanceTrend} margin={{ top: 8, right: 16, left: 2, bottom: 0 }}><CartesianGrid stroke="#e8edf5" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10, fill: "#73809a" }} tickLine={false} axisLine={false} interval={Math.max(0, Math.floor(attendanceTrend.length / 5) - 1)} tickMargin={9} /><YAxis domain={[0, "dataMax"]} allowDecimals={false} tickCount={5} tickFormatter={(value) => String(value)} tick={{ fontSize: 10, fill: "#73809a" }} tickLine={false} axisLine={false} width={46} /><RechartsTooltip formatter={(value: any, name: any) => [`${value} records`, name]} labelFormatter={(label) => label} contentStyle={{ border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 8px 24px rgba(15,23,42,.10)", fontSize: 12 }} /><Line type="monotone" dataKey="Present" stroke="#1769f5" strokeWidth={3} connectNulls dot={{ r: 3, fill: "#1769f5", stroke: "white", strokeWidth: 2 }} activeDot={{ r: 5, fill: "#1769f5", stroke: "white", strokeWidth: 2 }} isAnimationActive={false} /><Line type="monotone" dataKey="Absent" stroke="#ef5966" strokeWidth={2} connectNulls dot={{ r: 3, fill: "#ef5966", stroke: "white", strokeWidth: 2 }} activeDot={{ r: 4, fill: "#ef5966", stroke: "white", strokeWidth: 2 }} isAnimationActive={false} /><Line type="monotone" dataKey="Late" stroke="#f59e0b" strokeWidth={2} connectNulls dot={{ r: 3, fill: "#f59e0b", stroke: "white", strokeWidth: 2 }} activeDot={{ r: 4, fill: "#f59e0b", stroke: "white", strokeWidth: 2 }} isAnimationActive={false} /><Line type="monotone" dataKey="Excused" stroke="#8b5cf6" strokeWidth={2} connectNulls dot={{ r: 3, fill: "#8b5cf6", stroke: "white", strokeWidth: 2 }} activeDot={{ r: 4, fill: "#8b5cf6", stroke: "white", strokeWidth: 2 }} isAnimationActive={false} /></LineChart></ResponsiveContainer> : <div className="flex h-[285px] flex-col items-center justify-center text-center"><TrendingUp size={23} className="text-blue-500" /><h4 className="mt-2 text-sm font-semibold text-slate-800">{analyticsStatus === "loading" ? "Loading trend data…" : analyticsStatus === "error" ? "Attendance trend unavailable" : `No trend data for ${periodLabel.toLowerCase()}`}</h4><p className="mt-1 text-xs text-slate-500">{analyticsStatus === "error" ? "Refresh the dashboard to try again." : "The chart shows daily attendance record counts by status."}</p></div>}</div></div>
+        </article>
+      </section>
+      <section className="overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div className="flex items-center gap-2"><span className="text-blue-600"><GraduationCap size={16} /></span><div><h3 className="text-sm font-bold text-slate-900">Academic Progress</h3><p className="mt-0.5 text-xs text-slate-500">Topic coverage and practical completion by batch</p></div></div>{assignedBatches[0] && <button type="button" onClick={() => onOpenBatch(assignedBatches[0]._id)} className="text-xs font-semibold text-indigo-700 hover:text-indigo-900">View details <ArrowRight size={11} className="ml-1 inline" /></button>}</div>
+        <div className={academicProgress.length === 1 ? "grid grid-cols-1 gap-3 p-4" : "grid gap-3 p-4 sm:grid-cols-2"}>{academicProgress.slice(0, showAllAcademicProgress ? academicProgress.length : 2).map(({ batch, coveredTopics, topicCount, completedPracticals, practicalCount }) => { const topicPercent = topicCount ? Math.round((coveredTopics / topicCount) * 100) : 0; const practicalPercent = practicalCount ? Math.round((completedPracticals / practicalCount) * 100) : 0; return <button type="button" key={batch._id} onClick={() => onOpenBatch(batch._id)} className="rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4 text-left transition hover:border-indigo-200 hover:bg-indigo-50/40">
+          <div className="flex items-center justify-between gap-3"><div className="min-w-0"><div className="truncate text-sm font-bold text-slate-900">{batch.name}</div><div className="mt-1 text-xs text-slate-500">{courseShortCode(batch.course)} · {batch.centre || "Centre not set"}</div></div><span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">{topicCount ? `${topicPercent}% topics` : "Getting started"}</span></div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-600">Topics covered</span><span className="text-xs font-bold text-slate-800">{topicCount ? `${coveredTopics} / ${topicCount}` : "No topics yet"}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${topicPercent}%` }} /></div></div>
+            <div><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-600">Practicals completed</span><span className="text-xs font-bold text-slate-800">{practicalCount ? `${completedPracticals} / ${practicalCount}` : "No practical records"}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-teal-500 transition-all" style={{ width: `${practicalPercent}%` }} /></div></div>
+          </div>
+        </button>; })}{!academicProgress.length && <div className="col-span-full py-5 text-center text-xs text-slate-500">Batch progress will appear after topics or practicals are added.</div>}</div>
+      {academicProgress.length > 2 && <div className="border-t border-slate-100 px-4 pb-3"><button type="button" onClick={() => setShowAllAcademicProgress((value) => !value)} className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 hover:transform-none">{showAllAcademicProgress ? "Show fewer batches" : `View all ${academicProgress.length} batches`}</button></div>}
+      </section>
 
-      <div className="two-col teacher-action-grid">
-        <div className="card">
-          <div className="card-head"><div><h3>Today's classes</h3><div className="sub">Quick attendance actions for assigned batches</div></div></div>
-          <div className="card-body row-list teacher-row-list">
-            {todaySessions.map((session) => {
-              const batch = assignedBatches.find((item) => item.name === session.batchName || item._id === String(session.batchId));
-              return (
-                <button className="crow row-button" key={session._id} onClick={() => batch && onOpenBatch(batch._id, session._id)}>
-                  <div className="who"><span className="mini">{courseShortCode(session.course)}</span><div><div className="nm">{session.batchName}</div><div className="mt">{session.startTime} - {session.endTime} | {session.nature}{session.note ? ` | ${session.note}` : ""}</div></div></div>
-                  <span className={`tag ${session.attendanceMarked ? "green" : "amber"}`}>{session.attendanceMarked ? "Marked" : "Mark now"}</span>
-                </button>
-              );
-            })}
-            {todaySchedulePreview.map((schedule) => {
-              const batch = assignedBatches.find((item) => item.name === schedule.batchName || item._id === String(schedule.batchId));
-              return (
-                <button className="crow row-button" key={schedule._id} onClick={() => batch && onOpenBatch(batch._id)}>
-                  <div className="who"><span className="mini">{courseShortCode(schedule.course)}</span><div><div className="nm">{schedule.batchName}</div><div className="mt">{schedule.startTime} - {schedule.endTime} | {schedule.nature}{schedule.note ? ` | ${schedule.note}` : ""}</div></div></div>
-                  <span className="tag blue">Generate class</span>
-                </button>
-              );
-            })}
-            {!todaySessions.length && !todaySchedulePreview.length && <div className="empty-state">No classes scheduled today</div>}
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-head"><div><h3>Pending academic updates</h3><div className="sub">Topics and practicals needing action</div></div></div>
-          <div className="card-body row-list teacher-row-list">
-            {pendingTopics.slice(0, 4).map((topic) => {
-              const batch = assignedBatches.find((item) => item.name === topic.batchName || item._id === String(topic.batchId));
-              return <button className="crow row-button" key={`${topic.batchId}-${topic.module}-${topic.topic}`} onClick={() => batch && onOpenBatch(batch._id)}><div className="who"><span className="mini">TP</span><div><div className="nm">{topic.topic}</div><div className="mt">{topic.batchName} | {topic.module}</div></div></div><span className="tag purple teacher-update-tag">{topic.status}</span></button>;
-            })}
-            {pendingPracticals.slice(0, 4).map((record) => {
-              const student = activeStudents.find((item) => item._id === String(record.studentId));
-              const batch = assignedBatches.find((item) => item.name === record.batchName || item._id === String(record.batchId));
-              return <button className="crow row-button" key={`${record.batchId}-${record.practicalName}-${record.studentId}`} onClick={() => batch && onOpenBatch(batch._id)}><div className="who"><span className="mini">PR</span><div><div className="nm">{record.practicalName}</div><div className="mt">{student?.fullName || record.studentName || "Student"} | {record.batchName}</div></div></div><span className="tag amber teacher-update-tag">{record.status}</span></button>;
-            })}
-            {!pendingTopics.length && !pendingPracticals.length && <div className="empty-state">All topics and practicals are up to date</div>}
-          </div>
-        </div>
-      </div>
+      <section className="grid gap-3 xl:grid-cols-2">
+        <article className="overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div className="flex items-center gap-2"><span className="text-blue-600"><Users size={16} /></span><div><h3 className="text-sm font-bold text-slate-900">My Batches</h3><p className="mt-0.5 text-xs text-slate-500">Groups assigned to your faculty account</p></div></div><div className="flex items-center gap-2">{googleCalendarStatus?.configured && <button type="button" disabled={googleCalendarStatus.connected && calendarSyncing} onClick={googleCalendarStatus.connected ? onSyncCalendar : onConnectCalendar} aria-label={googleCalendarStatus.connected ? "Sync Google Calendar" : "Connect Google Calendar"} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"><svg viewBox="0 0 48 48" className="h-4 w-4 shrink-0" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.6-4.3 6v5h7c4.1-3.8 5.9-9.3 5.9-14.7z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.4-4.8l-7-5c-1.8 1.2-4 1.9-6.4 1.9-4.9 0-9-3.3-10.5-7.7h-7.2v5.1C9.6 39.8 16.3 44 24 44z"/><path fill="#FBBC05" d="M13.5 28.4c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4V15.3H6.3C4.8 18.3 4 21.3 4 24.4s.8 6.1 2.3 9.1l7.2-5.1z"/><path fill="#EA4335" d="M24 12.7c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.8 29.5 4.8 24 4.8c-7.7 0-14.4 4.2-17.7 10.5l7.2 5.1c1.5-4.4 5.6-7.7 10.5-7.7z"/></svg>{googleCalendarStatus.connected ? calendarSyncing ? "Syncing…" : "Sync calendar" : "Connect Google Calendar"}</button>}<span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{assignedBatches.length}</span></div></div>
+          <div className={assignedBatches.length === 1 ? "grid grid-cols-1 gap-2 p-3" : "grid gap-2 p-3 sm:grid-cols-2"}>{assignedBatches.slice(0, showAllBatches ? assignedBatches.length : 2).map((batch) => { const studentCount = activeStudents.filter((student) => recordMatchesBatch(student, batch)).length; const batchPending = pendingTopics.filter((topic) => String(topic.batchId) === batch._id).length + pendingPracticals.filter((record) => String(record.batchId) === batch._id).length; return <button type="button" key={batch._id} onClick={() => onOpenBatch(batch._id)} className="rounded-xl border border-indigo-100 bg-gradient-to-br from-white to-indigo-50/60 p-3 text-left transition hover:border-indigo-200 hover:shadow-sm"><div className="flex items-center justify-between"><span className="rounded-full bg-indigo-100 px-2 py-1 text-xs font-bold text-indigo-700">{courseShortCode(batch.course)}</span><span className="text-xs text-slate-500">{batch.centre || "—"}</span></div><div className="mt-3 truncate text-xs font-bold text-slate-900">{batch.name}</div><div className="mt-2 grid grid-cols-3 gap-1.5"><span className="rounded-lg bg-white px-2 py-1.5 text-center text-xs text-slate-500"><b className="block text-xs text-slate-900">{studentCount}</b>Students</span><span className="rounded-lg bg-white px-2 py-1.5 text-center text-xs text-slate-500"><b className="block text-xs text-slate-900">{batchPending}</b>Pending</span><span className="rounded-lg bg-white px-2 py-1.5 text-center text-xs text-slate-500"><b className="block text-xs text-slate-900">{courseShortCode(batch.course)}</b>Course</span></div></button>; })}{!assignedBatches.length && <div className="col-span-full py-6 text-center text-xs text-slate-500">No batches assigned yet.</div>}</div>
+          {assignedBatches.length > 2 && <div className="border-t border-slate-100 px-3 py-2"><button type="button" onClick={() => setShowAllBatches((value) => !value)} className="text-xs font-semibold text-indigo-700">{showAllBatches ? "Show fewer" : `View all ${assignedBatches.length} batches`}</button></div>}
+          {googleCalendarStatus?.connected && <div className="border-t border-slate-100 px-3 py-2 text-right"><button type="button" disabled={calendarSyncing} onClick={onDisconnectCalendar} className="text-xs text-slate-400 hover:text-slate-600">Disconnect calendar</button></div>}
+        </article>
 
-      <div className="two-col lower-grid">
-        <div className="card">
-          <div className="card-head"><div><h3>My students</h3><div className="sub">Students in assigned batches</div></div></div>
-          <div className="card-body row-list">
-            {activeStudents.slice(0, 6).map((student) => <button className="crow row-button" key={student._id} onClick={() => onOpenStudent(student)}><div className="who"><span className="mini">{initials(student.fullName)}</span><div><div className="nm">{student.fullName}</div><div className="mt">{courseShortCode(student.course)} | {student.batch || "No batch"}</div></div></div><span className={`tag ${stageTag(student.status)}`}>{student.status}</span></button>)}
-            {!activeStudents.length && <div className="empty-state">No students in assigned batches</div>}
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-head"><div><h3>Internship logbook review</h3><div className="sub">Phase 3 LMS flow</div></div></div>
-          <div className="card-body"><div className="empty-state">Will appear after internship assignment and student logbook module is added</div></div>
-        </div>
-      </div>
-    </>
+        <article className="overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div className="flex items-center gap-2"><span className="text-blue-600"><CalendarDays size={16} /></span><div><h3 className="text-sm font-bold text-slate-900">Today’s Classes</h3><p className="mt-0.5 text-xs text-slate-500">Quick access to your teaching sessions</p></div></div>{todayClassCount > 2 ? <button type="button" onClick={() => setShowAllTodayClasses((value) => !value)} className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{showAllTodayClasses ? "Show fewer" : `View all · ${todayClassCount}`}</button> : <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{todayClassCount} classes</span>}</div>
+          <div className="space-y-2 p-3">{visibleTodayClasses.map((entry) => { const batch = assignedBatches.find((item) => item._id === entry.batchId) || assignedBatches.find((item) => item.name === entry.batchName); const start = timeToMinutes(entry.startTime); const end = timeToMinutes(entry.endTime); const statusLabel = entry.type === "schedule" ? "Not generated" : entry.attendanceMarked ? "Attendance done" : end !== null && end <= currentMinutes ? "Attendance due" : start !== null && start <= currentMinutes ? "In progress" : "Upcoming"; const statusStyle = entry.type === "session" && entry.attendanceMarked ? "bg-emerald-50 text-emerald-700" : statusLabel === "Attendance due" ? "bg-amber-50 text-amber-700" : "bg-indigo-50 text-indigo-700"; return <button type="button" key={entry.key} onClick={() => batch && onOpenBatch(batch._id, entry.sessionId || undefined, "attendance")} className="group grid min-h-[72px] w-full grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-100 bg-white p-3 text-left transition-colors hover:border-indigo-200 hover:bg-indigo-50/40 hover:transform-none hover:filter-none"><span className="flex flex-col items-center justify-center rounded-lg bg-slate-50 px-2 py-1.5"><b className="text-xs font-bold text-slate-900">{entry.startTime}</b><span className="mt-0.5 text-[10px] text-slate-400">{entry.endTime}</span></span><span className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-[10px] font-bold text-indigo-700">{courseShortCode(entry.course)}</span><span className="min-w-0"><b className="block truncate text-sm font-semibold text-slate-900">{entry.batchName}</b><span className="mt-1 block truncate text-xs text-slate-500">{entry.course} &middot; {entry.nature}</span></span></span><span className="flex items-center gap-2"><span className={"whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10px] font-semibold " + statusStyle}>{statusLabel}</span><ArrowRight size={14} className="hidden shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 sm:block" /></span></button>; })}{!todayClassCount && <div className="flex min-h-[130px] flex-col items-center justify-center text-center"><span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-50 text-slate-400"><CalendarDays size={19} /></span><p className="mt-2 text-xs font-medium text-slate-600">No classes scheduled today</p><p className="mt-1 text-[10px] text-slate-400">Your scheduled sessions will appear here.</p></div>}</div>
+        </article>
+      </section>
+
+      <section className="grid gap-3 xl:grid-cols-2">
+        <article className="overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div className="flex items-center gap-2"><span className="text-violet-600"><BookOpen size={16} /></span><div><h3 className="text-sm font-bold text-slate-900">Pending Updates</h3><p className="mt-0.5 text-xs text-slate-500">Topics and practical records to review</p></div></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pendingUpdateCount ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{pendingUpdateCount} pending</span></div>
+          <div className="space-y-1 p-3">{visiblePendingUpdates.map((item) => { const batch = assignedBatches.find((candidate) => candidate._id === String(item.record.batchId)); if (item.type === "topic") { const topic = item.record; return <button type="button" key={item.key} onClick={() => batch && onOpenBatch(batch._id, undefined, "topics")} className="flex w-full items-center gap-3 rounded-xl border border-slate-100 bg-white px-3 py-3 text-left transition-colors hover:border-violet-100 hover:bg-violet-50/40 hover:transform-none hover:filter-none"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-50 text-xs font-bold text-violet-700">TP</span><span className="min-w-0 flex-1"><b className="block truncate text-xs text-slate-800">{topic.topic}</b><span className="mt-0.5 block truncate text-xs text-slate-500">{topic.batchName} · {topic.module}</span></span><span className="rounded-full bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-700">{topic.status}</span></button>; } const record = item.record; const student = activeStudents.find((candidate) => String(candidate._id) === String(record.studentId)); return <button type="button" key={item.key} onClick={() => batch && onOpenBatch(batch._id, undefined, "practicals")} className="flex w-full items-center gap-3 rounded-xl border border-slate-100 bg-white px-3 py-3 text-left transition-colors hover:border-violet-100 hover:bg-violet-50/40 hover:transform-none hover:filter-none"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-cyan-50 text-xs font-bold text-cyan-700">PR</span><span className="min-w-0 flex-1"><b className="block truncate text-xs text-slate-800">{record.practicalName}</b><span className="mt-0.5 block truncate text-xs text-slate-500">{student?.fullName || record.studentName || "Student"} · {record.batchName}</span></span><span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">{record.status}</span></button>; })}{!pendingUpdateCount && <div className="py-7 text-center text-xs text-slate-500">Everything is up to date.</div>}</div>
+          {pendingUpdateCount > 2 && <div className="border-t border-slate-100 px-3 py-2"><button type="button" onClick={() => setShowAllPendingUpdates((value) => !value)} className="text-xs font-semibold text-indigo-700">{showAllPendingUpdates ? "Show fewer" : `View all ${pendingUpdateCount} updates`}</button></div>}
+        </article>
+
+        <article className="overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div className="flex items-center gap-2"><span className="text-blue-600"><Users size={16} /></span><div><h3 className="text-sm font-bold text-slate-900">My Students</h3><p className="mt-0.5 text-xs text-slate-500">Students in your assigned batches</p></div></div><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{activeStudents.length} students</span></div>
+          <div className="divide-y divide-slate-100 px-3">{activeStudents.slice(0, showAllStudents ? activeStudents.length : 2).map((student) => <button type="button" key={student._id} onClick={() => onOpenStudent(student)} className="flex w-full items-center gap-3 px-2 py-3 text-left transition-colors hover:bg-indigo-50/60 hover:transform-none hover:filter-none"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">{initials(student.fullName)}</span><span className="min-w-0 flex-1"><b className="block truncate text-xs font-semibold text-slate-900">{student.fullName}</b><span className="mt-1 block truncate text-xs text-slate-500">{courseShortCode(student.course)} &middot; {student.batch || "No batch"}</span></span><span className={"shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold " + stageTag(student.status)}>{student.status}</span><ArrowRight size={14} className="shrink-0 text-slate-300" /></button>)}{!activeStudents.length && <div className="py-8 text-center text-xs text-slate-500">No students assigned yet.</div>}</div>
+          {activeStudents.length > 2 && <div className="border-t border-slate-100 px-3 py-2"><button type="button" onClick={() => setShowAllStudents((value) => !value)} className="text-xs font-semibold text-indigo-700">{showAllStudents ? "Show fewer students" : `View all ${activeStudents.length} students`}</button></div>}
+        </article>
+      </section>
+    </div>
   );
 }
-
 function CounsellorDashboardPanel({ students, attendance, attendanceDate, onOpenStudent, onGoAttendance, onGoStudents }: { students: Student[]; attendance: Attendance[]; attendanceDate: string; onOpenStudent: (student: Student) => void; onGoAttendance: () => void; onGoStudents: () => void }) {
   const todayKey = dateInputValue();
   const activeStudents = students.filter((student) => ["Admission Completed", "Fees Decided", "Fees Collected", "Active Student"].includes(normalizeStudentStatus(student.status)));
@@ -9100,7 +9240,118 @@ function AlumniPanel({ students, meta, canManage, onPage, onPatch, onOpen }: { s
   );
 }
 
-function BatchPanel({ batches, students, schedules, sessions, topicProgress, practicalRecords, studyNotes, npsDashboard, teachers, user, classWeek, setClassWeek, selectedBatchId, setSelectedBatchId, selectedSessionId, setSelectedSessionId, initialTab, classesGenerating, attendanceDraft, setAttendanceDraft, attendanceLoadedSessionId, attendanceLogs, selectedAttendanceSummary, attendanceDetailLogs, attendanceDetailFilters, setAttendanceDetailFilters, onSelectAttendanceSummary, onRefreshAttendance, onCreateSchedule, onGenerateWeek, onSaveAttendance, onResetAttendance, onEditSession, onTopicProgress, onDeleteTopic, onCreateBatchPractical, onPracticalRecord, onUploadStudyNote, onDownloadStudyNote, onDeleteStudyNote, onOpen }: { batches: Batch[]; students: Student[]; schedules: ClassSchedule[]; sessions: ClassSession[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; studyNotes: StudyNote[]; npsDashboard: NpsDashboard | null; teachers: Counsellor[]; user: AdminUser | null; classWeek: string; setClassWeek: (value: string) => void; selectedBatchId: string; setSelectedBatchId: (id: string) => void; selectedSessionId: string; setSelectedSessionId: (id: string) => void; initialTab?: AcademicTab; classesGenerating: boolean; attendanceDraft: Record<string, Record<string, { status: AttendanceStatus; note: string }>>; setAttendanceDraft: (value: Record<string, Record<string, { status: AttendanceStatus; note: string }>>) => void; attendanceLoadedSessionId: string; attendanceLogs: AttendanceSummary[]; selectedAttendanceSummary: AttendanceSummary | null; attendanceDetailLogs: Attendance[]; attendanceDetailFilters: AttendanceDetailFilters; setAttendanceDetailFilters: (filters: AttendanceDetailFilters) => void; onSelectAttendanceSummary: (summary: AttendanceSummary | null) => void; onRefreshAttendance: () => Promise<void>; onCreateSchedule: (event: FormEvent<HTMLFormElement>) => void | Promise<void>; onGenerateWeek: (batchId?: string, weekOverride?: string) => void; onSaveAttendance: (session: ClassSession, sessionStudents: Student[]) => void; onResetAttendance: (session: ClassSession) => void; onEditSession: (session: ClassSession, updates: Partial<Pick<ClassSession, "startTime" | "endTime" | "faculty" | "note">>) => void; onTopicProgress: (payload: { _id?: string; batchId: string; module: string; topic: string; status: string; faculty?: string }) => void; onDeleteTopic: (topic: TopicProgress) => void; onCreateBatchPractical: (payload: { batchId: string; students: Student[]; practicalName: string; module?: string; faculty?: string }) => void; onPracticalRecord: (payload: { batchId: string; studentId: string; practicalName: string; module?: string; status: string; remarks?: string; faculty?: string }) => void; onUploadStudyNote: (event: FormEvent<HTMLFormElement>, batch: Batch) => void; onDownloadStudyNote: (note: StudyNote) => void; onDeleteStudyNote: (note: StudyNote) => void; onOpen: (student: Student) => void }) {
+function ClassManagementPanel({ batches, centres, schedules, sessions, week, setWeek, onRefresh, onDeactivateSchedule, onCancelSession, onRestoreSession }: { batches: Batch[]; centres: string[]; schedules: ClassSchedule[]; sessions: ClassSession[]; week: string; setWeek: (value: string) => void; onRefresh: () => Promise<void>; onDeactivateSchedule: (schedule: ClassSchedule, reason: string) => Promise<void>; onCancelSession: (session: ClassSession, reason: string) => Promise<void>; onRestoreSession: (session: ClassSession, reason: string) => Promise<void> }) {
+  const [tab, setTab] = useState<"schedules" | "sessions">("schedules");
+  const [centreFilter, setCentreFilter] = useState("");
+  const [batchSearch, setBatchSearch] = useState("");
+  const [schedulePage, setSchedulePage] = useState(1);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{ type: "schedule"; schedule: ClassSchedule } | { type: "session"; session: ClassSession; action: "delete" | "restore" } | null>(null);
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const today = dateInputValue();
+  const branchOptions = [...centres].sort((a, b) => a.localeCompare(b));
+  const normalizedBatchSearch = batchSearch.trim().toLowerCase();
+  const matchesClassFilters = (item: { batchId: string; batchName: string; centre?: string }) => (!centreFilter || item.centre === centreFilter) && (!normalizedBatchSearch || item.batchName.toLowerCase().includes(normalizedBatchSearch));
+  const filteredSchedules = schedules.filter(matchesClassFilters);
+  const filteredSessions = sessions.filter(matchesClassFilters).sort((a, b) => `${a.date}-${a.startTime}`.localeCompare(`${b.date}-${b.startTime}`));
+  const classPageSize = 10;
+  const pagedSchedules = filteredSchedules.slice((schedulePage - 1) * classPageSize, schedulePage * classPageSize);
+  const pagedSessions = filteredSessions.slice((sessionPage - 1) * classPageSize, sessionPage * classPageSize);
+  const showSessionActionColumn = pagedSessions.some((session) => dateInputValue(session.date) >= today && (session.cancelledAt || !session.attendanceMarked));
+  const scheduleMeta: PaginationMeta = { page: schedulePage, limit: classPageSize, total: filteredSchedules.length, pages: Math.ceil(filteredSchedules.length / classPageSize), hasPrev: schedulePage > 1, hasNext: schedulePage * classPageSize < filteredSchedules.length };
+  const sessionMeta: PaginationMeta = { page: sessionPage, limit: classPageSize, total: filteredSessions.length, pages: Math.ceil(filteredSessions.length / classPageSize), hasPrev: sessionPage > 1, hasNext: sessionPage * classPageSize < filteredSessions.length };
+  const closeAction = () => { if (saving) return; setPendingAction(null); setReason(""); };
+  const confirmAction = async () => {
+    if (!pendingAction || reason.trim().length < 5 || reason.trim().length > 500 || saving) return;
+    setSaving(true);
+    try {
+      if (pendingAction.type === "schedule") await onDeactivateSchedule(pendingAction.schedule, reason.trim());
+      else if (pendingAction.action === "restore") await onRestoreSession(pendingAction.session, reason.trim());
+      else await onCancelSession(pendingAction.session, reason.trim());
+      setPendingAction(null);
+      setReason("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to complete class action");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="class-management-shell">
+      <style>{`.class-management-shell{display:grid;gap:16px}.class-management-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px}.class-management-intro h3{margin:0 0 5px;color:#061633;font-size:15px}.class-management-intro p{margin:0;color:var(--text-400);font-size:12px}.class-management-intro{align-items:center}.class-management-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.class-management-card{border-radius:14px;overflow:hidden}.class-management-card .card-head{align-items:center}.class-management-card .card-head .sub{max-width:820px;line-height:1.5}.class-management-generated-wrap{overflow-x:auto}.class-management-generated-wrap .settings-table{min-width:900px;width:100%}.class-management-deletion-audit{display:grid;gap:2px;margin-top:4px;color:var(--text-400);font-size:10.5px;line-height:1.4;white-space:normal}.class-management-reason{display:-webkit-box;max-width:220px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;-webkit-box-orient:vertical;-webkit-line-clamp:2}.class-management-deleted-by{display:block;max-width:220px;overflow-wrap:anywhere;word-break:break-word}.class-management-generated-wrap .settings-table td:last-child .btn{white-space:nowrap}.class-management-tabs{width:max-content;max-width:100%}.class-management-schedule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.class-management-schedule{border:1px solid var(--border);border-radius:14px;background:#fff;padding:16px;box-shadow:0 1px 2px rgba(16,20,40,.04);display:grid;gap:14px}.class-management-schedule-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.class-management-schedule-top h4{margin:0;color:#061633;font-size:14px}.class-management-schedule-top p{margin:4px 0 0;color:var(--text-400);font-size:11.5px}.class-management-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.class-management-fact{display:grid;gap:3px;min-width:0}.class-management-fact span{font-size:10px;color:var(--text-400);font-weight:800;text-transform:uppercase;letter-spacing:.04em}.class-management-fact b{font-size:12px;color:var(--text-700);overflow-wrap:anywhere}.class-management-dates{display:flex;gap:6px;flex-wrap:wrap}.class-management-date-chip{display:inline-flex;align-items:center;border:1px solid #dbe2ff;border-radius:999px;background:var(--indigo-100);padding:5px 9px;color:var(--indigo-600);font-size:10.5px;font-weight:800}.class-management-audit{border-top:1px solid var(--border-soft);padding-top:10px;color:var(--text-400);font-size:11px;line-height:1.5}.class-management-actions{display:flex;justify-content:flex-end}.class-management-session-list{display:grid;gap:10px}.class-management-session{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px 14px}.class-management-session-date{display:grid;gap:3px;justify-items:center;border-radius:10px;background:var(--indigo-100);color:var(--indigo-600);padding:10px 7px;font-size:11px;font-weight:900;text-align:center}.class-management-session-copy{min-width:0}.class-management-session-copy h4{margin:0 0 4px;color:#061633;font-size:13px}.class-management-session-copy p{margin:0;color:var(--text-400);font-size:11.5px;line-height:1.5}.class-management-session-copy .class-management-audit{margin-top:7px}.class-action-modal{width:580px;max-width:calc(100vw - 24px);overflow:hidden}.class-action-modal .modal-body{display:grid;gap:16px;padding:18px 22px}.class-action-modal textarea{width:100%;resize:vertical}.class-action-modal .modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:12px 22px 20px}.class-action-warning{border:1px solid #f4d89c;border-radius:10px;background:#fff8e8;color:#77520a;padding:12px 14px;font-size:12px;line-height:1.5}.class-management-intro{display:flex;align-items:center}.class-management-intro>div:first-child{flex:1;min-width:250px}.class-management-filters{flex:0 0 auto;flex-wrap:nowrap}.class-management-filters{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}.class-management-filters select{min-width:150px}.class-management-batch-search{width:190px;min-width:170px}.class-management-batch-search input{min-width:0;width:100%}.class-management-week{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--text-500);font-size:13px;font-weight:700}.class-management-week input{min-width:145px}.class-management-filters>.btn{white-space:nowrap}.class-management-intro .class-management-filters{flex-wrap:nowrap}@media(max-width:900px){.class-management-intro{align-items:flex-start;flex-direction:column}.class-management-intro>div:first-child{min-width:0}.class-management-filters{justify-content:flex-start;flex-wrap:wrap}}@media(max-width:700px){.class-management-intro{align-items:flex-start;flex-direction:column}.class-management-filters{width:100%}.class-management-filters .fbtn,.class-management-filters .btn{flex:1}.class-management-session{grid-template-columns:72px minmax(0,1fr);align-items:start}.class-management-session .class-management-actions{grid-column:2}.class-action-modal .modal-body{padding:16px}.class-action-modal .modal-foot{padding:10px 16px 16px}}`}</style>
+      <div className="card class-management-intro">
+        <div><h3>Manage class schedules and sessions</h3></div>
+        <div className="class-management-filters">
+          <select className="fbtn" value={centreFilter} onChange={(event) => { setCentreFilter(event.target.value); setSchedulePage(1); setSessionPage(1); }} aria-label="Filter by centre"><option value="">All branches</option>{branchOptions.map((centre) => <option key={centre} value={centre}>{centre}</option>)}</select><label className="search-box class-management-batch-search"><Search size={14} /><input value={batchSearch} onChange={(event) => { setBatchSearch(event.target.value); setSchedulePage(1); setSessionPage(1); }} placeholder="Search batch name..." aria-label="Search batch name" /></label>
+          <label className="class-management-week" title="Choose any date to show the full Monday through Sunday week containing it">Week containing <input className="fbtn" type="date" value={week} onChange={(event) => setWeek(event.target.value)} aria-label="Choose any date to show that Monday through Sunday week" /></label>
+          <button type="button" className="btn btn-ghost" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onRefresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh classes"); } finally { setRefreshing(false); } }}><RefreshCw size={15} className={refreshing ? "spin-icon" : ""} /> {refreshing ? "Refreshing..." : "Refresh"}</button>
+        </div>
+      </div>
+      <div className="academic-tabs class-management-tabs">
+        <button type="button" className={tab === "schedules" ? "academic-tab active" : "academic-tab"} onClick={() => setTab("schedules")}>Recurring schedules</button>
+        <button type="button" className={tab === "sessions" ? "academic-tab active" : "academic-tab"} onClick={() => setTab("sessions")}>Generated classes</button>
+      </div>
+      {tab === "schedules" ? (
+        <div className="card class-management-card">
+          <div className="card-head"><div><h3>Recurring schedules</h3><div className="sub">Deactivate a schedule to stop generating future classes. Already-generated classes remain scheduled until cancelled individually.</div></div></div>
+          <div className="table-wrap settings-table-wrap"><table className="settings-table"><thead><tr><th>Batch</th><th>Class</th><th>Days / Date</th><th>Time</th><th>Faculty</th><th>Status</th><th>Upcoming generated</th><th>Reason</th><th>Deactivated by</th><th /></tr></thead><tbody>
+            {pagedSchedules.map((schedule) => <tr key={schedule._id}>
+              <td><div className="cell-name">{schedule.batchName}</div><div className="cell-sub">{schedule.centre || "-"} · {courseShortCode(schedule.course)}</div></td>
+              <td>{schedule.classType} · {schedule.nature}</td>
+              <td>{schedule.classType === "One-time Class" ? formatDate(schedule.startDate) : (schedule.days || []).join(", ")}</td>
+              <td className="mono">{schedule.startTime}–{schedule.endTime}</td>
+              <td>{schedule.faculty}</td>
+              <td><span className={`tag ${schedule.active ? "green" : "amber"}`}>{schedule.active ? "Active" : "Inactive"}</span></td>
+              <td>{schedule.upcomingGeneratedSessions ?? "-"}</td>
+              <td className="cell-sub">{schedule.deactivationReason || "-"}</td>
+              <td className="cell-sub">{schedule.deactivatedAt ? `${schedule.deactivatedBy || "Admin"} · ${formatDate(schedule.deactivatedAt)}` : "-"}</td>
+              <td>{schedule.active && <button type="button" className="btn btn-ghost btn-danger-soft btn-sm" onClick={() => { setReason(""); setPendingAction({ type: "schedule", schedule }); }}><Trash2 size={14} /> Deactivate</button>}</td>
+            </tr>)}
+            {!filteredSchedules.length && <tr><td colSpan={10}><div className="empty-state"><h4>No class schedules in this scope</h4></div></td></tr>}
+          </tbody></table></div>
+          {filteredSchedules.length > classPageSize && <Pager meta={scheduleMeta} label="schedules" onPage={setSchedulePage} />}
+        </div>
+      ) : (
+        <div className="card class-management-card">
+          <div className="card-head"><div><h3>Generated classes</h3><div className="sub">Delete one upcoming class. Past classes, classes with attendance, and their records are protected.</div></div></div>
+          <div className="table-wrap settings-table-wrap class-management-generated-wrap"><table className="settings-table"><thead><tr><th>Date</th><th>Batch</th><th>Class</th><th>Time</th><th>Faculty</th><th>Status</th>{showSessionActionColumn && <th>Action</th>}</tr></thead><tbody>
+            {pagedSessions.map((session) => {
+              const isUpcoming = dateInputValue(session.date) >= today;
+              const canCancel = isUpcoming && !session.cancelledAt && !session.attendanceMarked;
+              const canRestore = isUpcoming && Boolean(session.cancelledAt) && !session.attendanceMarked;
+              return <tr key={session._id}>
+                <td className="mono">{formatDate(session.date)}</td>
+                <td><div className="cell-name">{session.batchName}</div><div className="cell-sub">{session.centre || "-"} · {courseShortCode(session.course)}</div></td>
+                <td>{session.classType} · {session.nature}{session.cancelledAt && <div className="class-management-deletion-audit"><span className="class-management-reason" title={session.cancellationReason || "No reason recorded"}>Deleted: {session.cancellationReason || "No reason recorded"}</span><span className="class-management-deleted-by">Deleted by {session.cancelledBy || "Admin"}{session.cancelledAt ? " · " + formatDate(session.cancelledAt) : ""}</span>{session.calendarCancellationWarning && <span className="class-management-deleted-by">{session.calendarCancellationWarning}</span>}</div>}{!session.cancelledAt && session.restoredAt && <div className="class-management-deletion-audit"><span className="class-management-deleted-by">Restored by {session.restoredBy || "Admin"} · {formatDate(session.restoredAt)}</span><span className="class-management-reason" title={session.restorationReason || "No reason recorded"}>Restore reason: {session.restorationReason || "No reason recorded"}</span>{session.cancellationReason && <span className="class-management-reason" title={session.cancellationReason}>Previous deletion: {session.cancellationReason}</span>}{session.calendarRestorationWarning && <span className="class-management-deleted-by">{session.calendarRestorationWarning}</span>}</div>}</td>
+                <td className="mono">{session.startTime}–{session.endTime}</td>
+                <td>{session.faculty}</td>
+                <td><span className={`tag ${session.cancelledAt ? "red" : session.attendanceMarked || session.restoredAt ? "green" : "amber"}`}>{session.cancelledAt ? "Deleted" : session.restoredAt ? "Restored" : session.attendanceMarked ? "Attendance marked" : "Scheduled"}</span></td>
+                {showSessionActionColumn && <td>{canCancel ? <button type="button" className="btn btn-ghost btn-danger-soft btn-sm" onClick={() => { setReason(""); setPendingAction({ type: "session", session, action: "delete" }); }}><Trash2 size={14} /> Delete class</button> : canRestore ? <button type="button" className="btn btn-primary btn-sm" onClick={() => { setReason(""); setPendingAction({ type: "session", session, action: "restore" }); }}><RefreshCw size={14} /> Restore class</button> : <span className="cell-sub">{session.attendanceMarked ? "Attendance exists" : "—"}</span>}</td>}
+              </tr>;
+            })}
+            {!filteredSessions.length && <tr><td colSpan={showSessionActionColumn ? 7 : 6}><div className="empty-state"><h4>No generated classes for this week</h4><p>Choose another date or batch.</p></div></td></tr>}
+          </tbody></table></div>
+          {filteredSessions.length > classPageSize && <Pager meta={sessionMeta} label="classes" onPage={setSessionPage} />}
+        </div>
+      )}
+      <div className={`modal-overlay ${pendingAction ? "show" : ""}`} onClick={closeAction}>
+        {pendingAction && <div className="modal class-action-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-head"><div><h3>{pendingAction.type === "schedule" ? "Deactivate recurring schedule" : pendingAction.action === "restore" ? "Restore single class" : "Delete single class"}</h3><div className="sub">{pendingAction.type === "schedule" ? `${pendingAction.schedule.batchName} · ${pendingAction.schedule.startTime}–${pendingAction.schedule.endTime}` : `${pendingAction.session.batchName} · ${formatDate(pendingAction.session.date)} · ${pendingAction.session.startTime}–${pendingAction.session.endTime}`}</div></div><button type="button" className="close-x" disabled={saving} onClick={closeAction}>×</button></div>
+          <div className="modal-body">
+            <div className="class-action-warning">{pendingAction.type === "schedule" ? `This stops future class generation. ${pendingAction.schedule.upcomingGeneratedSessions || 0} already-generated upcoming class(es) remain scheduled; delete them one at a time if required.` : pendingAction.action === "restore" ? "This restores only this upcoming class. The original deletion and restoration reasons stay in the audit history. If its calendar event was removed, the CRM will try to recreate it." : "This deletes only this upcoming class from the active schedule. The audit record is retained, attendance blocks deletion, and a linked Google Calendar event will be removed when possible."}</div>
+            <div className="field"><label htmlFor="class-action-reason">Reason for this change <span className="required">*</span></label><textarea id="class-action-reason" className="fbtn" rows={4} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={pendingAction.type === "session" && pendingAction.action === "restore" ? "Explain why this class is being restored." : "Explain why this schedule or class is being changed."} autoFocus /><span className="field-help">Enter at least 5 characters. This reason is stored in the audit history. {reason.trim().length}/500</span></div>
+          </div>
+          <div className="modal-foot"><button type="button" className="btn btn-ghost" disabled={saving} onClick={closeAction}>Close</button><button type="button" className={"btn " + (pendingAction.type === "session" && pendingAction.action === "restore" ? "btn-primary" : "btn-danger")} disabled={saving || reason.trim().length < 5} onClick={() => void confirmAction()}>{saving ? <RefreshCw size={14} className="spin-icon" /> : pendingAction.type === "schedule" ? <Ban size={14} /> : pendingAction.action === "restore" ? <RefreshCw size={14} /> : <Trash2 size={14} />}{saving ? "Saving..." : pendingAction.type === "schedule" ? "Deactivate schedule" : pendingAction.action === "restore" ? "Restore class" : "Delete class"}</button></div>
+        </div>}
+      </div>
+    </div>
+  );
+}
+
+function BatchPanel({ batches, students, schedules, sessions, cancelledClassSlots, teacherClassAdminContact, topicProgress, practicalRecords, studyNotes, npsDashboard, teachers, user, classWeek, setClassWeek, selectedBatchId, setSelectedBatchId, selectedSessionId, setSelectedSessionId, initialTab, classesGenerating, attendanceDraft, setAttendanceDraft, attendanceLoadedSessionId, attendanceLogs, selectedAttendanceSummary, attendanceDetailLogs, attendanceDetailFilters, setAttendanceDetailFilters, onSelectAttendanceSummary, onRefreshAttendance, onCreateSchedule, onGenerateWeek, onSaveAttendance, onResetAttendance, onEditSession, onTopicProgress, onDeleteTopic, onCreateBatchPractical, onPracticalRecord, onUploadStudyNote, onDownloadStudyNote, onDeleteStudyNote, onOpen }: { batches: Batch[]; students: Student[]; schedules: ClassSchedule[]; sessions: ClassSession[]; cancelledClassSlots: CancelledClassSlot[]; teacherClassAdminContact: TeacherClassAdminContact | null; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; studyNotes: StudyNote[]; npsDashboard: NpsDashboard | null; teachers: Counsellor[]; user: AdminUser | null; classWeek: string; setClassWeek: (value: string) => void; selectedBatchId: string; setSelectedBatchId: (id: string) => void; selectedSessionId: string; setSelectedSessionId: (id: string) => void; initialTab?: AcademicTab; classesGenerating: boolean; attendanceDraft: Record<string, Record<string, { status: AttendanceStatus; note: string }>>; setAttendanceDraft: (value: Record<string, Record<string, { status: AttendanceStatus; note: string }>>) => void; attendanceLoadedSessionId: string; attendanceLogs: AttendanceSummary[]; selectedAttendanceSummary: AttendanceSummary | null; attendanceDetailLogs: Attendance[]; attendanceDetailFilters: AttendanceDetailFilters; setAttendanceDetailFilters: (filters: AttendanceDetailFilters) => void; onSelectAttendanceSummary: (summary: AttendanceSummary | null) => void; onRefreshAttendance: () => Promise<void>; onCreateSchedule: (event: FormEvent<HTMLFormElement>) => void | Promise<void>; onGenerateWeek: (batchId?: string, weekOverride?: string) => void; onSaveAttendance: (session: ClassSession, sessionStudents: Student[]) => void; onResetAttendance: (session: ClassSession) => void; onEditSession: (session: ClassSession, updates: Partial<Pick<ClassSession, "startTime" | "endTime" | "faculty" | "note">>) => void; onTopicProgress: (payload: { _id?: string; batchId: string; module: string; topic: string; status: string; faculty?: string }) => void; onDeleteTopic: (topic: TopicProgress) => void; onCreateBatchPractical: (payload: { batchId: string; students: Student[]; practicalName: string; module?: string; faculty?: string }) => void; onPracticalRecord: (payload: { batchId: string; studentId: string; practicalName: string; module?: string; status: string; remarks?: string; faculty?: string }) => void; onUploadStudyNote: (event: FormEvent<HTMLFormElement>, batch: Batch) => void; onDownloadStudyNote: (note: StudyNote) => void; onDeleteStudyNote: (note: StudyNote) => void; onOpen: (student: Student) => void }) {
   const [academicTab, setAcademicTab] = useState<AcademicTab>(initialTab || "batches");
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<ClassSession | null>(null);
@@ -9119,14 +9370,14 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
   const activeBatch = batches.find((batch) => batch._id === selectedBatchId);
   const activeBatchId = activeBatch?._id || "";
   const selectedBatchNps = activeBatch ? npsDashboard?.batches?.find((batch) => batch.label === activeBatch.name) : undefined;
-  const teacherOwnsActiveBatch = !isTeacher || activeBatch?.assignedFaculty?.includes(user?.name || "");
-  const selectedStudents = activeBatch && teacherOwnsActiveBatch ? students.filter((student) => student.batch === activeBatch.name) : [];
-  const selectedSchedules = activeBatch ? schedules.filter((schedule) => schedule.batchName === activeBatch.name || String(schedule.batchId) === activeBatch._id) : [];
-  const batchTopicProgress = activeBatch ? topicProgress.filter((row) => String(row.batchId) === activeBatch._id || row.batchName === activeBatch.name).sort((a, b) => `${a.module}-${a.topic}`.localeCompare(`${b.module}-${b.topic}`)) : [];
-  const batchPracticalRecords = activeBatch ? practicalRecords.filter((row) => String(row.batchId) === activeBatch._id || row.batchName === activeBatch.name) : [];
-  const batchStudyNotes = activeBatch ? studyNotes.filter((note) => String(note.batchId) === activeBatch._id || note.batchName === activeBatch.name) : [];
+  const teacherOwnsActiveBatch = !isTeacher || Boolean(activeBatch?.assignedFaculty?.includes(user?.name || "") || schedules.some((schedule) => schedule.faculty === user?.name && (schedule.batchId ? String(schedule.batchId) === activeBatch?._id : schedule.batchName === activeBatch?.name)));
+  const selectedStudents = activeBatch && teacherOwnsActiveBatch ? students.filter((student) => student.batch === activeBatch.name && (!student.franchiseId || !activeBatch.franchiseId || String(student.franchiseId) === String(activeBatch.franchiseId)) && (!student.centre || !activeBatch.centre || student.centre.trim().toLowerCase() === activeBatch.centre.trim().toLowerCase())) : [];
+  const selectedSchedules = activeBatch ? schedules.filter((schedule) => schedule.batchId ? String(schedule.batchId) === activeBatch._id : schedule.batchName === activeBatch.name) : [];
+  const batchTopicProgress = activeBatch ? topicProgress.filter((row) => String(row.batchId) === activeBatch._id).sort((a, b) => `${a.module}-${a.topic}`.localeCompare(`${b.module}-${b.topic}`)) : [];
+  const batchPracticalRecords = activeBatch ? practicalRecords.filter((row) => String(row.batchId) === activeBatch._id) : [];
+  const batchStudyNotes = activeBatch ? studyNotes.filter((note) => String(note.batchId) === activeBatch._id) : [];
   const selectedSession = sessions.find((session) => session._id === selectedSessionId);
-  const selectedSessionBatch = selectedSession ? batches.find((batch) => batch.name === selectedSession.batchName || batch._id === String(selectedSession.batchId)) : undefined;
+  const selectedSessionBatch = selectedSession ? batches.find((batch) => batch._id === String(selectedSession.batchId)) || batches.find((batch) => batch.name === selectedSession.batchName) : undefined;
   const teacherOwnsSelectedSessionBatch = !isTeacher || selectedSessionBatch?.assignedFaculty?.includes(user?.name || "");
   const selectedSessionStudents = selectedSession && teacherOwnsSelectedSessionBatch ? students.filter((student) => student.batch === selectedSession.batchName) : [];
   const sessionAttendanceDraft: Record<string, { status: AttendanceStatus; note: string }> = selectedSession ? attendanceDraft[selectedSession._id] || {} : {};
@@ -9138,6 +9389,10 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
     const matchesStatus = attendanceStatusFilter === "All" || row.status === attendanceStatusFilter;
     return matchesSearch && matchesStatus;
   });
+  const sessionStatusCounts = attendanceStatuses.reduce((counts, status) => {
+    counts[status] = selectedSessionStudents.filter((student) => (sessionAttendanceDraft[student._id]?.status || "Present") === status).length;
+    return counts;
+  }, {} as Record<AttendanceStatus, number>);
   const markAllSelectedSessionPresent = () => {
     if (!selectedSession) return;
     setAttendanceDraft({ ...attendanceDraft, [selectedSession._id]: Object.fromEntries(selectedSessionStudents.map((student) => [student._id, { status: "Present" as AttendanceStatus, note: sessionAttendanceDraft[student._id]?.note || "" }])) });
@@ -9150,6 +9405,49 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
     setSelectedSessionId(sessionId);
     setAcademicTab("markAttendance");
   };
+  const renderTimetableSession = (session: ClassSession, isPractical = false) => {
+    const selected = selectedSessionId === session._id;
+    const sessionTypeStyle = isPractical ? "border-amber-200 bg-amber-50 text-amber-700" : "border-indigo-100 bg-indigo-50 text-indigo-700";
+    const attendanceStyle = session.attendanceMarked ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700";
+    return <div key={session._id} className="group relative min-w-0">
+      <button type="button" onClick={() => openClassAttendance(session._id)} className={`w-full min-w-0 max-w-full overflow-hidden rounded-xl border p-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-200 ${isPractical ? "border-amber-200 bg-gradient-to-br from-white to-amber-50/70 hover:border-amber-300" : "border-slate-200 bg-gradient-to-br from-white to-indigo-50/50 hover:border-indigo-300"} ${selected ? "border-indigo-500 ring-2 ring-indigo-200" : ""}`}>
+        <div className="flex min-w-0 items-start justify-between gap-1"><strong className="min-w-0 truncate text-[10px] font-bold leading-4 text-slate-900">{session.startTime} – {session.endTime}</strong><span className={`shrink-0 rounded-full border px-1 py-0.5 text-[7px] font-bold ${sessionTypeStyle}`}>{isPractical ? "Practical" : "Theory"}</span></div>
+        <span className="mt-1 block truncate text-[10px] font-medium text-slate-600">{session.faculty || "Faculty not assigned"}</span>
+        <span className="mt-1.5 flex min-w-0 items-center gap-1 text-[9px] font-semibold text-slate-500"><CalendarDays size={10} className="shrink-0 text-slate-400" /><span className="truncate">{formatDate(session.date)}</span></span>
+        <span className={`mt-2 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-1 text-[8px] font-bold ${attendanceStyle}`}><i className={`h-1.5 w-1.5 shrink-0 rounded-full ${session.attendanceMarked ? "bg-emerald-500" : "bg-amber-500"}`} /><span className="truncate">{session.attendanceMarked ? "Attendance marked" : "Attendance pending"}</span></span>
+        {session.googleCalendarEventId && <span className="mt-1 block truncate text-[8px] font-medium text-blue-600">Calendar synced</span>}
+      </button>
+      <button type="button" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-md border border-slate-200 bg-white text-slate-400 opacity-0 shadow-sm transition hover:text-indigo-600 focus:opacity-100 group-hover:opacity-100" title="Edit class" aria-label="Edit class" onClick={(event) => { event.stopPropagation(); setEditingSession(session); }}><Pencil size={12} /></button>
+    </div>;
+  };
+  const renderTimetablePreview = (schedule: ClassSchedule, dayDate: Date, isPractical = false) => <div key={`preview-${schedule._id}-${dateInputValue(dayDate)}`} className={`min-w-0 max-w-full overflow-hidden rounded-xl border border-dashed p-2 ${isPractical ? "border-amber-200 bg-amber-50/50" : "border-slate-200 bg-slate-50/70"}`}>
+    <div className="flex min-w-0 items-start justify-between gap-1"><strong className="min-w-0 truncate text-[10px] font-bold leading-4 text-slate-700">{schedule.startTime} – {schedule.endTime}</strong><span className={`shrink-0 rounded-full px-1 py-0.5 text-[7px] font-bold ${isPractical ? "bg-amber-100 text-amber-700" : "bg-slate-200 text-slate-600"}`}>{isPractical ? "Practical" : "Theory"}</span></div>
+    <span className="mt-1 block truncate text-[10px] font-medium text-slate-500">{schedule.faculty || "Faculty not assigned"}</span>
+    <span className="mt-1.5 flex min-w-0 items-center gap-1 text-[9px] font-semibold text-slate-400"><CalendarDays size={10} className="shrink-0" /><span className="truncate">{formatDate(dayDate.toISOString())}</span></span>
+    <span className="mt-2 inline-flex rounded-full bg-white px-2 py-1 text-[8px] font-bold text-slate-500 shadow-sm">Not generated</span>
+  </div>;
+  const copyTeacherAdminUsername = async (username: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(username);
+      } else {
+        const copyField = document.createElement("textarea");
+        copyField.value = username;
+        copyField.setAttribute("readonly", "");
+        copyField.style.position = "fixed";
+        copyField.style.left = "-9999px";
+        document.body.appendChild(copyField);
+        copyField.select();
+        const copied = document.execCommand("copy");
+        copyField.remove();
+        if (!copied) throw new Error("Clipboard access is unavailable");
+      }
+      toast.success("Admin email address copied");
+    } catch {
+      toast.error("Unable to copy the admin email address");
+    }
+  };
+  const renderTeacherAdminContact = (contact: TeacherClassAdminContact) => <><strong>{contact.name}</strong>{contact.username && <span className="ml-1 inline-flex items-center gap-1.5">·<a className="hidden font-semibold underline decoration-amber-300 underline-offset-2 hover:text-amber-950 sm:inline" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contact.username)}`} target="_blank" rel="noreferrer" title="Open Gmail to email this admin">{contact.username}</a><a className="font-semibold underline decoration-amber-300 underline-offset-2 hover:text-amber-950 sm:hidden" href={`mailto:${contact.username}`} title="Open your mail app">{contact.username}</a><button type="button" onClick={() => void copyTeacherAdminUsername(contact.username)} className="grid h-6 w-6 place-items-center rounded-md border border-amber-200 bg-white text-amber-800 transition hover:bg-amber-100" aria-label={`Copy admin email address ${contact.username}`} title="Copy admin email address"><Copy size={12} /></button></span>}</>;
   const dayFromDate = (value?: string) => value ? new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(new Date(value)) : "";
   const inputDate = (value = "") => {
     const [year, month, day] = value.slice(0, 10).split("-").map(Number);
@@ -9254,11 +9552,12 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
       {activeBatch && (
         <>
           <div className="selected-batch-head academic-selected-head">
-            <div>
+            <div className="academic-batch-identity">
+              <span className="academic-batch-kicker"><LayoutDashboard size={13} /> Batch workspace</span>
               <h3>{activeBatch.name}</h3>
-              <div className="sub">{courseShortCode(activeBatch.course)} | {activeBatch.centre || "-"} | faculty: {activeBatch.assignedFaculty?.length ? activeBatch.assignedFaculty.join(", ") : "Unassigned"}</div>
+              <div className="academic-batch-meta"><span className="tag blue">{courseShortCode(activeBatch.course)}</span><span>{activeBatch.centre || "Branch not set"}</span><span>Faculty: {activeBatch.assignedFaculty?.length ? activeBatch.assignedFaculty.join(", ") : "Unassigned"}</span></div>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setSelectedSessionId(""); }}>Change batch</button>
+            <button type="button" className="btn btn-primary btn-sm academic-change-batch" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setSelectedSessionId(""); }}>Change batch</button>
           </div>
           <div className="academic-tabs">
             <button type="button" className={`academic-tab ${academicTab === "overview" ? "active" : ""}`} onClick={() => setAcademicTab("overview")}>Overview</button>
@@ -9289,37 +9588,34 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
         </div>
       ) : academicTab === "overview" ? (
         <div className="card academic-card">
-          <div className="card-head">
-            <div><h3>{activeBatch?.name || "Batch overview"}</h3><div className="sub">{activeBatch ? `${courseShortCode(activeBatch.course)} | ${activeBatch.centre || "-"} | starts ${formatDate(activeBatch.commenceDate)} | faculty: ${activeBatch.assignedFaculty?.length ? activeBatch.assignedFaculty.join(", ") : "Unassigned"}` : "Select a batch"}</div></div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setSelectedSessionId(""); }}>Change batch</button>
-          </div>
           <div className="card-body academic-overview-grid">
-            <div className="metric-card"><span className="dot blue" /><div className="m-label">Students</div><div className="m-value">{selectedStudents.length}</div><div className="m-delta">assigned to this batch</div></div>
-            <div className="metric-card"><span className="dot green" /><div className="m-label">Timetable slots</div><div className="m-value">{selectedSchedules.length}</div><div className="m-delta">regular / one-time classes</div></div>
-            <div className="metric-card"><span className="dot amber" /><div className="m-label">Topics covered</div><div className="m-value">{batchTopicProgress.filter((row) => row.status === "Covered").length}</div><div className="m-delta">{batchTopicProgress.length} total topics</div></div>
-            <div className="metric-card"><span className="dot teal" /><div className="m-label">Practicals completed</div><div className="m-value">{batchPracticalRecords.filter((row) => row.status === "Completed").length}</div><div className="m-delta">{batchPracticalRecords.length} student records</div></div>
-            <div className="metric-card"><span className="dot blue" /><div className="m-label">Batch NPS</div><div className="m-value">{selectedBatchNps ? selectedBatchNps.nps : "-"}</div><div className="m-delta">{selectedBatchNps ? `${selectedBatchNps.total} aggregate responses` : "No feedback yet"}</div></div>
+            <div className="metric-card academic-stat-card students"><div className="academic-stat-top"><span className="academic-stat-icon"><Users size={17} /></span><div className="m-label">Students</div></div><div className="m-value">{selectedStudents.length}</div><div className="m-delta">assigned to this batch</div></div>
+            <div className="metric-card academic-stat-card timetable"><div className="academic-stat-top"><span className="academic-stat-icon"><CalendarDays size={17} /></span><div className="m-label">Timetable slots</div></div><div className="m-value">{selectedSchedules.length}</div><div className="m-delta">regular / one-time classes</div></div>
+            <div className="metric-card academic-stat-card topics"><div className="academic-stat-top"><span className="academic-stat-icon"><BookOpen size={17} /></span><div className="m-label">Topics covered</div></div><div className="m-value">{batchTopicProgress.filter((row) => row.status === "Covered").length}</div><div className="m-delta">{batchTopicProgress.length} total topics</div></div>
+            <div className="metric-card academic-stat-card practicals"><div className="academic-stat-top"><span className="academic-stat-icon"><ClipboardList size={17} /></span><div className="m-label">Practicals completed</div></div><div className="m-value">{batchPracticalRecords.filter((row) => row.status === "Completed").length}</div><div className="m-delta">{batchPracticalRecords.length} student records</div></div>
+            <div className="metric-card academic-stat-card nps"><div className="academic-stat-top"><span className="academic-stat-icon"><Activity size={17} /></span><div className="m-label">Batch NPS</div></div><div className="m-value">{selectedBatchNps ? selectedBatchNps.nps : "-"}</div><div className="m-delta">{selectedBatchNps ? `${selectedBatchNps.total} aggregate responses` : "No feedback yet"}</div></div>
           </div>
         </div>
       ) : academicTab === "students" ? (
-        <div className="card batch-card">
-          <div className="card-head"><div><h3>Batch students</h3><div className="sub">{selectedStudents.length} candidates assigned</div></div></div>
-          <div className="table-wrap">
-            <table className="batch-roster-table">
-              <thead><tr><th>Student</th><th>Admission No.</th><th>Teacher</th><th>Status</th></tr></thead>
-              <tbody>
-                {selectedStudents.map((student) => (
-                  <tr key={student._id} className="clickable" onClick={() => onOpen(student)}>
-                    <td><div className="lead-name-cell"><span className="avatar lead-avatar">{initials(student.fullName)}</span><div><div className="cell-name">{student.fullName}</div><div className="cell-sub">{student.phone}</div></div></div></td>
-                    <td className="mono">{student.admissionNumber || "-"}</td>
-                    <td>{activeBatch?.assignedFaculty?.join(", ") || student.teacher || "Unassigned"}</td>
-                    <td><span className={`badge ${student.status === "Enrolled" ? "badge-green" : stageBadgeClass(student.status)}`}>{student.status}</span></td>
-                  </tr>
-                ))}
-                {!selectedStudents.length && <tr><td colSpan={4}><div className="empty-state"><h4>No students yet</h4></div></td></tr>}
-              </tbody>
-            </table>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+            <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Users size={18} /></span><div><h3 className="text-sm font-bold text-slate-900">Student roster</h3><p className="mt-1 text-xs text-slate-500">Students assigned to {activeBatch?.name || "this batch"}</p></div></div>
+            <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">{selectedStudents.length} {selectedStudents.length === 1 ? "student" : "students"}</span>
           </div>
+          {selectedStudents.length ? <>
+            <div className="overflow-x-auto">
+            <div className="hidden min-w-[760px] grid-cols-[32%_22%_24%_18%_4%] items-center bg-slate-50/80 px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:grid"><span>Student</span><span>Admission number</span><span>Assigned faculty</span><span>Status</span><span /></div>
+            <div className="min-w-[760px] divide-y divide-slate-100">
+              {selectedStudents.map((student) => <button type="button" key={student._id} onClick={() => onOpen(student)} className="group grid w-full grid-cols-[32%_22%_24%_18%_4%] items-center px-5 py-4 text-left transition-colors hover:bg-indigo-50/40">
+                <span className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-xs font-bold text-indigo-700">{initials(student.fullName)}</span><span className="min-w-0"><b className="block truncate text-sm font-semibold text-slate-900">{student.fullName}</b><span className="mt-1 block truncate text-xs text-slate-500">{student.phone || "Phone not added"}</span></span></span>
+                <span className="min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-400 sm:hidden">Admission no.</span><span className="block truncate font-mono text-xs font-medium text-slate-700">{student.admissionNumber || "Not assigned"}</span></span>
+                <span className="min-w-0"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wide text-slate-400 sm:hidden">Faculty</span><span className="block truncate text-xs font-medium text-slate-600">{activeBatch?.assignedFaculty?.join(", ") || student.teacher || "Unassigned"}</span></span>
+                <span className="justify-self-start"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${student.status === "Enrolled" ? "bg-emerald-50 text-emerald-700" : student.status.toLowerCase().includes("complete") ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600"}`}>{student.status}</span></span>
+                <ArrowRight size={15} className="justify-self-end text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600" />
+              </button>)}
+            </div>
+            </div>
+          </> : <div className="flex min-h-48 flex-col items-center justify-center px-5 py-10 text-center"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-slate-400"><Users size={19} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">No students assigned yet</h4><p className="mt-1 text-xs text-slate-500">Students assigned to this batch will appear here.</p></div>}
         </div>
       ) : academicTab === "timetable" ? (
         <div className="card academic-card">
@@ -9343,85 +9639,69 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
         </div>
       ) : academicTab === "attendance" ? (
         <>
-          <div className="academic-banner">
-            <div className="academic-banner-copy">
-              <span>Generate this week's classes from the batch schedule.</span>
-              <div className="class-color-legend" aria-label="Class color legend">
-                <span><i className="theory" /> Theory class</span>
-                <span><i className="practical" /> Practical class</span>
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between sm:p-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><CalendarDays size={18} /></span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">Weekly class schedule</h3>
+                <p className="mt-1 text-xs text-slate-500">{activeBatch ? `Manage sessions for ${activeBatch.name}` : "Select a batch to view and generate its sessions."}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Class type legend">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50/70 px-2.5 py-1 text-[10px] font-semibold text-indigo-700"><i className="h-2 w-2 rounded-sm border border-indigo-400 bg-indigo-100" />Theory</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-100 bg-amber-50/70 px-2.5 py-1 text-[10px] font-semibold text-amber-700"><i className="h-2 w-2 rounded-sm border border-amber-400 bg-amber-100" />Practical</span>
+                </div>
               </div>
             </div>
-            <div className="academic-banner-actions">
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!activeBatch} onClick={() => setClassModalOpen(true)}><Plus size={14} /> Create class</button>
-              <input className="fbtn" type="date" value={classWeek} onChange={(event) => setClassWeek(event.target.value)} />
-              <button type="button" className="btn btn-primary btn-sm" disabled={!activeBatch || classesGenerating} onClick={generateSelectedWeek}>{classesGenerating ? <RefreshCw size={14} className="spin-icon" /> : <CalendarDays size={14} />} {classesGenerating ? "Generating..." : "Generate classes"}</button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end">
+              <label className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-500 shadow-sm"><CalendarDays size={14} className="shrink-0 text-slate-400" /><span className="sr-only">Week of</span><input aria-label="Select timetable week" className="min-w-0 bg-transparent text-xs font-semibold text-slate-700 outline-none" type="date" value={classWeek} onChange={(event) => setClassWeek(event.target.value)} /></label>
+              <button type="button" disabled={!activeBatch} onClick={() => setClassModalOpen(true)} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"><Plus size={15} />Create class</button>
+              <button type="button" disabled={!activeBatch || classesGenerating} onClick={generateSelectedWeek} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">{classesGenerating ? <RefreshCw size={15} className="spin-icon" /> : <CalendarDays size={15} />}{classesGenerating ? "Generating…" : "Generate classes"}</button>
             </div>
-          </div>
-          <div className="card academic-card">
+          </section>
+          {isTeacher && <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900"><span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-amber-700 shadow-sm"><Info size={15} /></span><div className="min-w-0"><p className="font-semibold">Need to delete a class session?</p><p className="mt-1 text-xs leading-5 text-amber-800">Ask your administrator to remove it{teacherClassAdminContact ? <>: {renderTeacherAdminContact(teacherClassAdminContact)}</> : " through your branch or franchise admin account."}</p></div></div>}
+          <div className="card academic-card academic-week-grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+              <div><h3 className="text-sm font-bold text-slate-900">Weekly timetable</h3><p className="mt-0.5 text-xs text-slate-500">{activeBatch ? `${activeBatch.name} · Week of ${formatDate(classWeek)}` : "Choose a batch to see scheduled classes."}</p></div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">{classDays.length} days</span>
+            </div>
             <div className="table-wrap">
-              <table className="academic-roster-table">
-                <thead><tr><th>Batch</th>{classDays.map((day) => <th key={day}>{day}</th>)}</tr></thead>
+              <table className="academic-roster-table academic-week-table">
+                <colgroup><col style={{ width: 210 }} />{classDays.map((day) => <col key={day} style={{ width: 142 }} />)}</colgroup>
+                <thead><tr><th>Batch</th>{classDays.map((day) => <th key={day}><div>{day}</div><div className="mt-1 text-[9px] font-medium normal-case tracking-normal text-slate-400">{formatDate(weekDateForDay(day).toISOString())}</div></th>)}</tr></thead>
                 <tbody>
                   {(activeBatch ? [activeBatch] : []).map((batch) => (
                     <tr key={batch._id}>
-                      <td><div className="cell-name">{batch.name}</div><div className="cell-sub">{courseShortCode(batch.course)}</div></td>
+                      <td><div className="flex min-w-0 items-start gap-2.5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-100 text-[9px] font-bold text-indigo-700"><Users size={14} /></span><div className="min-w-0"><div className="break-words text-xs font-bold leading-4 text-slate-900">{batch.name}</div><span className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500">{courseShortCode(batch.course)}</span></div></div></td>
                       {classDays.map((day) => {
-                        const daySessions = sessions.filter((session) => (session.batchName === batch.name || String(session.batchId) === batch._id) && dayFromDate(session.date) === day);
+                        const daySessions = sessions.filter((session) => !session.cancelledAt && String(session.batchId) === batch._id && dayFromDate(session.date) === day && (!isTeacher || session.faculty === user?.name));
                         const dayDate = weekDateForDay(day);
-                        const previewSchedules = schedules.filter((schedule) => (schedule.batchName === batch.name || String(schedule.batchId) === batch._id) && schedule.classType === "Regular Class" && schedule.days?.includes(day) && scheduleActiveOn(schedule, dayDate));
+                        const dayDateKey = dateInputValue(dayDate);
+                        const previewSchedules = schedules.filter((schedule) => {
+                          if (String(schedule.batchId) !== batch._id || (isTeacher && schedule.faculty !== user?.name)) return false;
+                          const occursToday = schedule.classType === "One-time Class"
+                            ? Boolean(schedule.startDate && dateInputValue(schedule.startDate) === dayDateKey)
+                            : schedule.classType === "Regular Class" && Boolean(schedule.days?.includes(day) && scheduleActiveOn(schedule, dayDate));
+                          return occursToday && !scheduleOccurrenceWasCancelled(schedule, dayDateKey, cancelledClassSlots);
+                        });
                         const theorySessions = daySessions.filter((session) => session.nature !== "Practical");
                         const practicalSessions = daySessions.filter((session) => session.nature === "Practical");
-                        const theoryPreviews = theorySessions.length ? [] : previewSchedules.filter((schedule) => schedule.nature !== "Practical");
-                        const practicalPreviews = practicalSessions.length ? [] : previewSchedules.filter((schedule) => schedule.nature === "Practical");
+                        const hasGeneratedScheduleSlot = (schedule: ClassSchedule, rows: ClassSession[]) => rows.some((session) => session.scheduleId ? String(session.scheduleId) === schedule._id : String(session.batchId) === String(schedule.batchId) && session.startTime === schedule.startTime && session.nature === schedule.nature);
+                        const theoryPreviews = previewSchedules.filter((schedule) => schedule.nature !== "Practical" && !hasGeneratedScheduleSlot(schedule, theorySessions));
+                        const practicalPreviews = previewSchedules.filter((schedule) => schedule.nature === "Practical" && !hasGeneratedScheduleSlot(schedule, practicalSessions));
                         const hasRosterItems = theorySessions.length || practicalSessions.length || theoryPreviews.length || practicalPreviews.length;
                         return (
                           <td key={day}>
                             {hasRosterItems ? (
-                              <div className="roster-lanes">
-                                <div className="roster-lane">
-                                  {theorySessions.map((session) => (
-                                    <div key={session._id} className={`roster-slot-wrap ${selectedSessionId === session._id ? "selected" : ""}`}>
-                                      <button type="button" className={`roster-slot ${selectedSessionId === session._id ? "selected" : ""}`} onClick={() => openClassAttendance(session._id)}>
-                                        <strong>{session.startTime} - {session.endTime}</strong>
-                                        <span>{session.faculty}</span>
-                                        <span className="roster-date">{formatDate(session.date)}</span>
-                                        <em>{session.googleCalendarEventId ? "Calendar synced" : session.attendanceMarked ? "Marked" : "Attendance pending"}</em>
-                                      </button>
-                                      <button type="button" className="roster-edit-btn" title="Edit class" onClick={(e) => { e.stopPropagation(); setEditingSession(session); }}><Pencil size={12} /></button>
-                                    </div>
-                                  ))}
-                                  {theoryPreviews.map((schedule) => (
-                                    <div key={schedule._id} className="roster-slot preview">
-                                      <strong>{schedule.startTime} - {schedule.endTime}</strong>
-                                      <span>{schedule.faculty}</span>
-                                      <span className="roster-date">{formatDate(dayDate.toISOString())}</span>
-                                      <em>Not generated</em>
-                                    </div>
-                                  ))}
+                              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
+                                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 px-1.5">
+                                  {theorySessions.map((session) => renderTimetableSession(session))}
+                                  {theoryPreviews.map((schedule) => renderTimetablePreview(schedule, dayDate))}
                                 </div>
-                                <div className="roster-lane">
-                                  {practicalSessions.map((session) => (
-                                    <div key={session._id} className={`roster-slot-wrap ${selectedSessionId === session._id ? "selected" : ""}`}>
-                                      <button type="button" className={`roster-slot practical ${selectedSessionId === session._id ? "selected" : ""}`} onClick={() => openClassAttendance(session._id)}>
-                                        <strong>{session.startTime} - {session.endTime}</strong>
-                                        <span>{session.faculty}</span>
-                                        <span className="roster-date">{formatDate(session.date)}</span>
-                                        <em>{session.googleCalendarEventId ? "Calendar synced" : session.attendanceMarked ? "Marked" : "Attendance pending"}</em>
-                                      </button>
-                                      <button type="button" className="roster-edit-btn" title="Edit class" onClick={(e) => { e.stopPropagation(); setEditingSession(session); }}><Pencil size={12} /></button>
-                                    </div>
-                                  ))}
-                                  {practicalPreviews.map((schedule) => (
-                                    <div key={schedule._id} className="roster-slot preview practical">
-                                      <strong>{schedule.startTime} - {schedule.endTime}</strong>
-                                      <span>{schedule.faculty}</span>
-                                      <span className="roster-date">{formatDate(dayDate.toISOString())}</span>
-                                      <em>Not generated</em>
-                                    </div>
-                                  ))}
+                                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 px-1.5">
+                                  {practicalSessions.map((session) => renderTimetableSession(session, true))}
+                                  {practicalPreviews.map((schedule) => renderTimetablePreview(schedule, dayDate, true))}
                                 </div>
                               </div>
-                            ) : <span className="roster-empty">-</span>}
+                            ) : <div className="flex min-h-[104px] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-2 text-center text-[10px] font-medium text-slate-400">No class scheduled</div>}
                           </td>
                         );
                       })}
@@ -9434,52 +9714,60 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
           </div>
         </>
       ) : academicTab === "markAttendance" ? (
-        <div className="card class-card class-attendance-screen">
-          <div className="card-head">
-            <div><h3>{selectedSession?.batchName || "Class attendance"}</h3><div className="sub">{selectedSession ? `${selectedSession.nature} | ${formatDate(selectedSession.date)} | ${selectedSession.startTime} - ${selectedSession.endTime} | ${selectedSessionStudents.length} students` : "Select a class from the weekly schedule to mark attendance"}</div></div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAcademicTab("attendance")}>Back to classes</button>
-          </div>
-          <div className="card-body">
-            {selectedSession ? (
-              <div className="class-attendance-shell">
-                <div className="class-attendance-tools">
-                  <button type="button" className="btn btn-soft btn-sm" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked || !selectedSessionStudents.length} onClick={markAllSelectedSessionPresent}><CheckCircle2 size={14} /> Mark all present</button>
-                  <div className="search-box class-attendance-search"><Search size={14} /><input value={attendanceSearch} onChange={(event) => setAttendanceSearch(event.target.value)} placeholder="Search candidate..." /></div>
-                  <div className="pill-tabs class-attendance-filters">
-                    <button type="button" className={`pill-tab ${attendanceStatusFilter === "All" ? "active" : ""}`} onClick={() => setAttendanceStatusFilter("All")}>All</button>
-                    {attendanceStatuses.map((status) => <button type="button" key={status} className={`pill-tab ${attendanceStatusFilter === status ? "active" : ""}`} onClick={() => setAttendanceStatusFilter(status)}>{attendanceStatusLabel(status)}</button>)}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-4 py-4 sm:px-6">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-700"><CalendarDays size={18} /></span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-base font-bold text-slate-900">{selectedSession?.batchName || "Class attendance"}</h2>
+                  {selectedSession?.attendanceMarked && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Saved</span>}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  {selectedSession ? <><span>{selectedSession.nature}</span><span className="text-slate-300">•</span><span>{formatDate(selectedSession.date)}</span><span className="text-slate-300">•</span><span>{selectedSession.startTime}–{selectedSession.endTime}</span><span className="text-slate-300">•</span><span>{selectedSessionStudents.length} students</span></> : <span>Select a class from the schedule to mark attendance.</span>}
+                </div>
+              </div>
+            </div>
+            <button type="button" className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50" onClick={() => setAcademicTab("attendance")}><ArrowLeft size={14} className="mr-1.5" />Back to classes</button>
+          </header>
+          {selectedSession ? (
+            <>
+              <div className="grid grid-cols-2 gap-2 border-b border-slate-100 bg-white px-4 py-3 sm:grid-cols-4 sm:px-6">
+                {attendanceStatuses.map((status) => <div key={status} className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2"><span className="text-xs font-medium text-slate-500">{attendanceStatusLabel(status)}</span><b className={`text-sm font-bold ${status === "Present" ? "text-emerald-700" : status === "Absent" ? "text-rose-700" : status === "Late" ? "text-amber-700" : "text-violet-700"}`}>{sessionStatusCounts[status] || 0}</b></div>)}
+              </div>
+              <div className="space-y-4 p-4 sm:p-6">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+                  <button type="button" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked || !selectedSessionStudents.length} onClick={markAllSelectedSessionPresent} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><CheckCircle2 size={15} />Mark all present</button>
+                  <div className="relative min-w-0 flex-1"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={attendanceSearch} onChange={(event) => setAttendanceSearch(event.target.value)} placeholder="Search students by name or ID" className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></div>
+                  <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    <button type="button" onClick={() => setAttendanceStatusFilter("All")} className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${attendanceStatusFilter === "All" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>All <span className="text-[10px] opacity-70">{selectedSessionStudents.length}</span></button>
+                    {attendanceStatuses.map((status) => <button type="button" key={status} onClick={() => setAttendanceStatusFilter(status)} className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${attendanceStatusFilter === status ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{attendanceStatusLabel(status)} <span className="text-[10px] opacity-70">{sessionStatusCounts[status] || 0}</span></button>)}
                   </div>
                 </div>
-                <div className="att-grid class-att-grid">
-                  <div className="att-row att-head"><div /><div>Student</div>{attendanceStatuses.map((status) => <div key={status}>{attendanceStatusLabel(status)}</div>)}<div>Note</div></div>
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="hidden grid-cols-[36px_minmax(180px,1.3fr)_repeat(4,minmax(74px,.65fr))_minmax(150px,1.1fr)] items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-400 lg:grid"><div>#</div><div>Student</div>{attendanceStatuses.map((status) => <div key={status} className="text-center">{attendanceStatusLabel(status)}</div>)}<div>Note</div></div>
                   {filteredSessionStudents.map((student) => {
                     const fullIndex = selectedSessionStudents.findIndex((item) => item._id === student._id);
                     const row = sessionAttendanceDraft[student._id] || { status: "Present" as AttendanceStatus, note: "" };
-                    return (
-                      <div className="att-row" key={student._id}>
-                        <div className="cell-sub">{fullIndex + 1}</div>
-                        <div className="lead-name-cell"><span className="avatar lead-avatar">{initials(student.fullName)}</span><div><div className="cell-name">{student.fullName}</div><div className="cell-sub">{student.admissionNumber || student.phone}</div></div></div>
-                        {attendanceStatuses.map((status) => <button type="button" key={status} disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} className={`att-status-btn ${row.status === status ? `sel-${status.toLowerCase()}` : ""}`} onClick={() => updateDraft(student._id, { status })}>{attendanceStatusLabel(status)}</button>)}
-                        <input className="fbtn att-note" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} value={row.note} onChange={(event) => updateDraft(student._id, { note: event.target.value })} placeholder="Optional note" />
-                      </div>
-                    );
+                    return <div key={student._id} className="grid grid-cols-2 gap-x-2 gap-y-3 border-b border-slate-100 p-3 last:border-b-0 sm:grid-cols-4 lg:grid-cols-[36px_minmax(180px,1.3fr)_repeat(4,minmax(74px,.65fr))_minmax(150px,1.1fr)] lg:items-center lg:gap-2 lg:px-4">
+                      <div className="hidden text-xs font-medium text-slate-400 lg:block">{fullIndex + 1}</div>
+                      <div className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-4 lg:col-span-1"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-xs font-bold text-indigo-700">{initials(student.fullName)}</span><span className="min-w-0"><b className="block truncate text-sm font-semibold text-slate-900">{student.fullName}</b><span className="mt-0.5 block truncate text-xs text-slate-500">{student.admissionNumber || student.phone || "Student record"}</span></span></div>
+                      {attendanceStatuses.map((status) => {
+                        const isSelected = row.status === status;
+                        const selectedStyle = status === "Present" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : status === "Absent" ? "border-rose-200 bg-rose-50 text-rose-700" : status === "Late" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-violet-200 bg-violet-50 text-violet-700";
+                        return <button type="button" key={status} disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} aria-pressed={isSelected} onClick={() => updateDraft(student._id, { status })} className={`min-h-9 rounded-lg border px-2 py-2 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${isSelected ? selectedStyle : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50"}`}>{attendanceStatusLabel(status)}</button>;
+                      })}
+                      <input disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} value={row.note} onChange={(event) => updateDraft(student._id, { note: event.target.value })} placeholder="Add a note" className="col-span-2 h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 sm:col-span-4 lg:col-span-1" />
+                    </div>;
                   })}
-                  {!selectedSessionStudents.length && <div className="empty-state"><h4>No students mapped to this batch/faculty</h4></div>}
-                  {!!selectedSessionStudents.length && !filteredSessionStudents.length && <div className="empty-state"><h4>No candidates found</h4><p>Try another search or status filter.</p></div>}
+                  {!selectedSessionStudents.length && <div className="flex min-h-40 flex-col items-center justify-center px-4 text-center"><span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-400"><Users size={18} /></span><h3 className="mt-3 text-sm font-semibold text-slate-800">No students in this class</h3><p className="mt-1 text-xs text-slate-500">Check the batch’s student assignments and try again.</p></div>}
+                  {!!selectedSessionStudents.length && !filteredSessionStudents.length && <div className="flex min-h-32 flex-col items-center justify-center px-4 text-center"><h3 className="text-sm font-semibold text-slate-800">No matching students</h3><p className="mt-1 text-xs text-slate-500">Adjust your search or attendance filter.</p></div>}
                 </div>
-                {!!selectedSessionStudents.length && (
-                  <div className="class-attendance-save">
-                    <span>Showing {filteredSessionStudents.length} of {selectedSessionStudents.length} candidates</span>
-                    <div className="class-attendance-actions">
-                      {selectedSession.attendanceMarked && <button type="button" className="btn btn-ghost btn-danger-soft" onClick={() => onResetAttendance(selectedSession)}><Trash2 size={14} /> Clear attendance</button>}
-                      <button className="btn btn-primary" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} onClick={() => onSaveAttendance(selectedSession, selectedSessionStudents)}>{!sessionAttendanceLoaded ? "Loading attendance..." : selectedSession.attendanceMarked ? "Attendance saved" : `Save ${selectedSession.nature} attendance`}</button>
-                    </div>
-                  </div>
-                )}
               </div>
-            ) : <div className="empty-state"><h4>Select a class</h4><p>Go back to classes and choose a generated class.</p></div>}
-          </div>
-        </div>
+              {!!selectedSessionStudents.length && <footer className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="text-xs text-slate-500">Showing <b className="text-slate-700">{filteredSessionStudents.length} of {selectedSessionStudents.length}</b> students{selectedSession.attendanceMarked ? <span className="ml-2 font-semibold text-emerald-700">Attendance saved</span> : <span className="ml-2 font-medium text-amber-700">Review before saving</span>}</div><div className="flex flex-wrap items-center gap-2">{selectedSession.attendanceMarked && <button type="button" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50" onClick={() => onResetAttendance(selectedSession)}><Trash2 size={14} />Clear attendance</button>}<button type="button" className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50" disabled={!sessionAttendanceLoaded || selectedSession.attendanceMarked} onClick={() => onSaveAttendance(selectedSession, selectedSessionStudents)}>{!sessionAttendanceLoaded ? "Loading attendance…" : selectedSession.attendanceMarked ? "Attendance saved" : `Save ${selectedSession.nature} attendance`}</button></div></footer>}
+            </>
+          ) : <div className="flex min-h-[260px] flex-col items-center justify-center px-5 text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-500"><CalendarDays size={22} /></span><h3 className="mt-3 text-sm font-semibold text-slate-800">Select a class to continue</h3><p className="mt-1 text-xs text-slate-500">Choose a generated class from the timetable to mark attendance.</p><button type="button" className="mt-4 inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setAcademicTab("attendance")}>Back to classes</button></div>}
+        </section>
       ) : academicTab === "topics" && !activeBatch ? (
         <div className="batch-card-grid">
           {batchesWithCounts.map(({ batch, students: studentCount, classes }) => {
@@ -9500,62 +9788,58 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
           {!batches.length && <div className="card batch-empty-card"><div className="empty-state"><h4>No batches available</h4></div></div>}
         </div>
       ) : academicTab === "topics" ? (
-        <div className="card academic-card">
-          <div className="card-head">
-            <div><h3>{activeBatch ? `${activeBatch.name} syllabus tracker` : "Syllabus tracker"}</h3><div className="sub">Teachers can create topics for this batch and update coverage</div></div>
-            <div className="academic-head-actions">
-              <div className="pill-tabs academic-progress-tabs">
-                <button type="button" className="pill-tab active">Topics</button>
-                <button type="button" className="pill-tab" onClick={() => { setProgressTab("practicals"); setAcademicTab("practicals"); }}>Practicals</button>
+        <div className="space-y-4">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-indigo-50/80 via-white to-white px-5 py-5 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-700"><GraduationCap size={20} /></span><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Batch learning progress</p><h2 className="mt-1 truncate text-base font-bold text-slate-900">{activeBatch ? activeBatch.name : "Syllabus tracker"}</h2><p className="mt-1 text-xs text-slate-500">Track topic coverage and practical learning for this batch</p></div></div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm"><button type="button" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm">Topics</button><button type="button" onClick={() => { setProgressTab("practicals"); setAcademicTab("practicals"); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">Practicals</button></div>
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-semibold text-emerald-700"><CheckCircle2 size={14} />{batchTopicProgress.filter((row) => row.status === "Covered").length} / {batchTopicProgress.length} covered</span>
+                <button type="button" className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setShowTopicForm(false); }}>Change batch</button>
+                {canCreateTopics && <button type="button" disabled={!activeBatch} onClick={() => setShowTopicForm((value) => !value)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"><Plus size={14} />{showTopicForm ? "Close form" : "Add topic"}</button>}
               </div>
-              <span className="tag blue">{batchTopicProgress.filter((row) => row.status === "Covered").length} covered</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setShowTopicForm(false); }}>Change batch</button>
-              {canCreateTopics && <button type="button" className="btn btn-primary btn-sm" disabled={!activeBatch} onClick={() => setShowTopicForm((value) => !value)}><Plus size={14} /> Add topic</button>}
             </div>
-          </div>
-          {showTopicForm && activeBatch && (
-            <form className="academic-topic-form" onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const formData = new FormData(form);
-              onTopicProgress({
-                batchId: activeBatch._id,
-                module: String(formData.get("module") || ""),
-                topic: String(formData.get("topic") || ""),
-                status: String(formData.get("status") || "Not Started"),
-                faculty: user?.name || "",
-              });
-              form.reset();
-              setShowTopicForm(false);
-            }}>
-              <div className="field"><RequiredLabel required>Module</RequiredLabel><input name="module" placeholder="Module 1: Healthcare Operations" required /></div>
-              <div className="field"><RequiredLabel required>Topic</RequiredLabel><input name="topic" placeholder="Patient registration workflow" required /></div>
-              <SelectField name="status" label="Status" options={topicStatuses} defaultValue="Not Started" />
-              <button className="btn btn-primary">Save topic</button>
+            <div className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-4">
+              <div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total topics</span><b className="mt-1 block text-lg leading-none tabular-nums text-slate-900">{batchTopicProgress.length}</b></div>
+              <div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-600">Covered</span><b className="mt-1 block text-lg leading-none tabular-nums text-emerald-700">{batchTopicProgress.filter((row) => row.status === "Covered").length}</b></div>
+              <div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-blue-600">In progress</span><b className="mt-1 block text-lg leading-none tabular-nums text-blue-700">{batchTopicProgress.filter((row) => row.status === "In Progress").length}</b></div>
+              <div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">Not started</span><b className="mt-1 block text-lg leading-none tabular-nums text-amber-700">{batchTopicProgress.filter((row) => !row.status || row.status === "Not Started").length}</b></div>
+            </div>
+          </section>
+
+          {showTopicForm && activeBatch && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" onClick={() => setShowTopicForm(false)}>
+            <div role="dialog" aria-modal="true" aria-labelledby="add-topic-title" className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-700"><BookOpen size={18} /></span><div><h3 id="add-topic-title" className="text-sm font-bold text-slate-900">Add syllabus topic</h3><p className="mt-1 text-xs text-slate-500">Add a topic under a module and set its starting status.</p></div></div><button type="button" aria-label="Close add topic dialog" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" onClick={() => setShowTopicForm(false)}><X size={17} /></button></div>
+            <form onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const formData = new FormData(form);
+            onTopicProgress({ batchId: activeBatch._id, module: String(formData.get("module") || ""), topic: String(formData.get("topic") || ""), status: String(formData.get("status") || "Not Started"), faculty: user?.name || "" });
+            form.reset();
+            setShowTopicForm(false);
+          }}>
+            <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Module <span className="text-rose-500">*</span></span><input name="module" placeholder="Module 1: Healthcare Operations" required className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Topic <span className="text-rose-500">*</span></span><input name="topic" placeholder="Patient registration workflow" required className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0 sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Starting status</span><select name="status" defaultValue="Not Started" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100">{topicStatuses.map((option) => <option key={option}>{option}</option>)}</select></label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6"><button type="button" className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setShowTopicForm(false)}>Cancel</button><button className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"><Check size={15} />Save topic</button></div>
             </form>
-          )}
-          <div className="academic-tracker-list">
-            {batchTopicProgress.map((item) => {
+            </div>
+          </div>}
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"><div><h3 className="text-sm font-bold text-slate-900">Syllabus topics</h3><p className="mt-1 text-xs text-slate-500">Update coverage as teaching progresses</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">{batchTopicProgress.length} topics</span></div>
+            {batchTopicProgress.length ? <div className="grid gap-3 p-4 sm:p-5">{batchTopicProgress.map((item, index) => {
               const status = item.status || "Not Started";
-              return (
-                <div className="academic-tracker-row" key={`${item.module}-${item.topic}`}>
-                  <div>
-                    <div className="cell-name">{item.topic}</div>
-                    <div className="cell-sub">{item.module}{item.faculty ? ` | ${item.faculty}` : ""}{item.dateCovered ? ` | covered ${formatDate(item.dateCovered)}` : ""}</div>
-                  </div>
-                  <select className={`tracker-select tracker-${status.toLowerCase().replace(/\s+/g, "-")}`} value={status} disabled={!activeBatch} onChange={(event) => activeBatch && onTopicProgress({ _id: item._id, batchId: activeBatch._id, module: item.module, topic: item.topic, status: event.target.value, faculty: user?.name || "" })}>
-                    {topicStatuses.map((option) => <option key={option}>{option}</option>)}
-                  </select>
-                  {canManageAcademicMasters && <div className="action-icons">
-                    <button type="button" className="action-icon-btn action-icon-primary" title="Edit topic" onClick={() => setEditingTopic(item)}><Pencil size={14} /></button>
-                    <button type="button" className="action-icon-btn action-icon-danger" title="Delete topic" onClick={() => onDeleteTopic(item)}><Trash2 size={14} /></button>
-                  </div>}
-                </div>
-              );
-            })}
-            {!activeBatch && <div className="empty-state"><h4>Select a batch to update syllabus progress</h4></div>}
-            {activeBatch && !batchTopicProgress.length && <div className="empty-state"><h4>No topics created yet</h4><p>Add the first topic for this batch.</p></div>}
-          </div>
+              const statusTone = status === "Covered" ? "bg-emerald-50 text-emerald-700" : status === "In Progress" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600";
+              return <article className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-indigo-200 hover:shadow-sm sm:grid-cols-[minmax(0,1fr)_190px_auto] sm:items-center" key={`${item.module}-${item.topic}`}>
+                <div className="flex min-w-0 items-start gap-3"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${status === "Covered" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>{status === "Covered" ? <CheckCircle2 size={17} /> : <BookOpen size={17} />}</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h4 className="truncate text-sm font-bold text-slate-900">{item.topic}</h4><span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${statusTone}`}>{status}</span></div><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span className="font-medium text-slate-600">{item.module}</span>{item.faculty && <><span className="text-slate-300">|</span><span>{item.faculty}</span></>}{item.dateCovered && <><span className="text-slate-300">|</span><span>Covered {formatDate(item.dateCovered)}</span></>}</div></div></div>
+                <label className="block"><span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-slate-400 sm:hidden">Update status</span><select className={`h-10 w-full rounded-lg border border-slate-200 px-3 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-100 ${status === "Covered" ? "bg-emerald-50 text-emerald-700 focus:border-emerald-300" : status === "In Progress" ? "bg-blue-50 text-blue-700 focus:border-blue-300" : "bg-slate-50 text-slate-700 focus:border-indigo-300"}`} value={status} disabled={!activeBatch} onChange={(event) => activeBatch && onTopicProgress({ _id: item._id, batchId: activeBatch._id, module: item.module, topic: item.topic, status: event.target.value, faculty: user?.name || "" })}>{topicStatuses.map((option) => <option key={option}>{option}</option>)}</select></label>
+                {canManageAcademicMasters && <div className="flex items-center justify-end gap-1 border-t border-slate-100 pt-2 sm:border-0 sm:pt-0"><button type="button" className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-700" title="Edit topic" aria-label={`Edit ${item.topic}`} onClick={() => setEditingTopic(item)}><Pencil size={15} /></button><button type="button" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Delete topic" aria-label={`Delete ${item.topic}`} onClick={() => onDeleteTopic(item)}><Trash2 size={15} /></button></div>}
+              </article>;
+            })}</div> : <div className="flex min-h-48 flex-col items-center justify-center px-5 py-10 text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><BookOpen size={20} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">No syllabus topics yet</h4><p className="mt-1 max-w-sm text-xs text-slate-500">Add the first topic to start tracking this batch's learning progress.</p>{canCreateTopics && <button type="button" className="mt-4 inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white" onClick={() => setShowTopicForm(true)}><Plus size={14} />Add first topic</button>}</div>}
+          </section>
         </div>
       ) : academicTab === "practicals" && !activeBatch ? (
         <div className="batch-card-grid">
@@ -9578,112 +9862,87 @@ function BatchPanel({ batches, students, schedules, sessions, topicProgress, pra
           {!batches.length && <div className="card batch-empty-card"><div className="empty-state"><h4>No batches available</h4></div></div>}
         </div>
       ) : academicTab === "practicals" ? (
-        <div className="card academic-card">
-          <div className="card-head">
-            <div><h3>{activeBatch ? `${activeBatch.name} practical tracker` : "Practical tracker"}</h3><div className="sub">Per-candidate skill/practical completion</div></div>
-            <div className="academic-head-actions">
-              <div className="pill-tabs academic-progress-tabs">
-                <button type="button" className="pill-tab" onClick={() => { setProgressTab("topics"); setAcademicTab("topics"); }}>Topics</button>
-                <button type="button" className="pill-tab active">Practicals</button>
+        <div className="space-y-4">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-amber-50/70 via-white to-white px-5 py-5 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700"><ClipboardList size={20} /></span><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Batch skills &amp; practice</p><h2 className="mt-1 truncate text-base font-bold text-slate-900">{activeBatch ? activeBatch.name : "Practical tracker"}</h2><p className="mt-1 text-xs text-slate-500">Review each learner's practical work and record feedback</p></div></div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm"><button type="button" onClick={() => { setProgressTab("topics"); setAcademicTab("topics"); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">Topics</button><button type="button" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm">Practicals</button></div>
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-semibold text-emerald-700"><CheckCircle2 size={14} />{batchPracticalRecords.filter((row) => row.status === "Completed").length} completed</span>
+                <button type="button" className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setShowPracticalForm(false); }}>Change batch</button>
+                {canCreatePracticals && <button type="button" disabled={!activeBatch} onClick={() => setShowPracticalForm((value) => !value)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"><Plus size={14} />{showPracticalForm ? "Close form" : "Add practical"}</button>}
               </div>
-              <span className="tag green">{batchPracticalRecords.filter((row) => row.status === "Completed").length} completed</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); setShowPracticalForm(false); }}>Change batch</button>
-              {canCreatePracticals && <button type="button" className="btn btn-primary btn-sm" disabled={!activeBatch} onClick={() => setShowPracticalForm((value) => !value)}><Plus size={14} /> Add practical</button>}
             </div>
-          </div>
-          {showPracticalForm && activeBatch && (
-            <form className="academic-topic-form" onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const formData = new FormData(form);
-              onCreateBatchPractical({
-                batchId: activeBatch._id,
-                students: selectedStudents,
-                practicalName: String(formData.get("practicalName") || ""),
-                module: String(formData.get("module") || ""),
-                faculty: user?.name || "",
-              });
-              form.reset();
-              setShowPracticalForm(false);
-            }}>
-              <div className="field"><RequiredLabel required>Practical</RequiredLabel><input name="practicalName" placeholder="Front office workflow simulation" required /></div>
-              <div className="field"><RequiredLabel>Module</RequiredLabel><input name="module" placeholder="Healthcare Operations" /></div>
-              <button className="btn btn-primary">Save practical</button>
+            <div className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-3"><div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Candidate records</span><b className="mt-1 block text-lg leading-none tabular-nums text-slate-900">{batchPracticalRecords.length}</b></div><div className="bg-white px-5 py-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-600">Completed</span><b className="mt-1 block text-lg leading-none tabular-nums text-emerald-700">{batchPracticalRecords.filter((row) => row.status === "Completed").length}</b></div><div className="col-span-2 bg-white px-5 py-3 sm:col-span-1"><span className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">Remaining</span><b className="mt-1 block text-lg leading-none tabular-nums text-amber-700">{batchPracticalRecords.filter((row) => row.status !== "Completed").length}</b></div></div>
+          </section>
+
+          {showPracticalForm && activeBatch && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" onClick={() => setShowPracticalForm(false)}>
+            <div role="dialog" aria-modal="true" aria-labelledby="add-practical-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-700"><ClipboardList size={18} /></span><div><h3 id="add-practical-title" className="text-sm font-bold text-slate-900">Create practical assessment</h3><p className="mt-1 text-xs text-slate-500">This practical will be added to each student in this batch.</p></div></div><button type="button" aria-label="Close add practical dialog" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" onClick={() => setShowPracticalForm(false)}><X size={17} /></button></div>
+            <form onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const formData = new FormData(form);
+            onCreateBatchPractical({ batchId: activeBatch._id, students: selectedStudents, practicalName: String(formData.get("practicalName") || ""), module: String(formData.get("module") || ""), faculty: user?.name || "" });
+            form.reset();
+            setShowPracticalForm(false);
+          }}>
+            <div className="grid gap-4 p-5 sm:p-6">
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Practical name <span className="text-rose-500">*</span></span><input name="practicalName" placeholder="e.g. Front office workflow simulation" required className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Module</span><input name="module" placeholder="e.g. Healthcare Operations" className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6"><button type="button" className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setShowPracticalForm(false)}>Cancel</button><button className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"><Check size={15} />Save practical</button></div>
             </form>
-          )}
-          <div className="table-wrap">
-            <table className="practical-table">
-              <thead><tr><th>Practical</th><th>Candidate</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
-              <tbody>
-                {activeBatch && batchPracticalRecords.map((record) => {
-                  const student = selectedStudents.find((item) => item._id === String(record.studentId)) || students.find((item) => item._id === String(record.studentId));
-                  const status = record.status || "Pending";
-                  const rowKey = record._id || `${record.batchId}-${record.practicalName}-${record.studentId}`;
-                  const remarkValue = Object.prototype.hasOwnProperty.call(practicalRemarkDrafts, rowKey) ? practicalRemarkDrafts[rowKey] : (record.remarks || "");
-                  const savePracticalRow = (nextStatus = status, nextRemarks = remarkValue) => activeBatch && onPracticalRecord({ batchId: activeBatch._id, studentId: String(record.studentId), practicalName: record.practicalName, module: record.module || "", status: nextStatus, remarks: nextRemarks, faculty: record.faculty || student?.teacher || user?.name || "" });
-                  return (
-                    <tr key={rowKey}>
-                      <td><div className="cell-name">{record.practicalName}</div><div className="cell-sub">{record.module || "-"}{record.dateConducted ? ` | ${formatDate(record.dateConducted)}` : ""}</div></td>
-                      <td>
-                        {student ? (
-                          <button type="button" className="lead-name-cell row-button compact-row-button" onClick={() => onOpen(student)}>
-                            <span className="avatar lead-avatar">{initials(student.fullName)}</span>
-                            <span><span className="cell-name">{student.fullName}</span><span className="cell-sub">{student.admissionNumber || student.phone}</span></span>
-                          </button>
-                        ) : (
-                          <div className="cell-sub">Candidate not found</div>
-                        )}
-                      </td>
-                      <td>
-                        <select className={`tracker-select tracker-${status.toLowerCase().replace(/\s+/g, "-")}`} value={status} onChange={(event) => savePracticalRow(event.target.value, remarkValue)}>
-                          {practicalStatuses.map((option) => <option key={option}>{option}</option>)}
-                        </select>
-                      </td>
-                      <td><input className="fbtn practical-note" value={remarkValue} placeholder="Faculty remarks" onChange={(event) => setPracticalRemarkDrafts((current) => ({ ...current, [rowKey]: event.target.value }))} /></td>
-                      <td><button type="button" className="action-icon-btn action-icon-primary" title="Save remarks" onClick={() => savePracticalRow()}><CheckCircle2 size={14} /></button></td>
-                    </tr>
-                  );
-                })}
-                {activeBatch && !batchPracticalRecords.length && <tr><td colSpan={5}><div className="empty-state"><h4>No practicals created yet</h4><p>Add the first practical for this batch.</p></div></td></tr>}
-              </tbody>
-            </table>
-          </div>
+            </div>
+          </div>}
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"><div><h3 className="text-sm font-bold text-slate-900">Candidate practicals</h3><p className="mt-1 text-xs text-slate-500">Set completion status and save faculty remarks</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">{batchPracticalRecords.length} records</span></div>
+            {activeBatch && batchPracticalRecords.length ? <div className="grid gap-3 p-4 sm:p-5">{batchPracticalRecords.map((record) => {
+              const student = selectedStudents.find((item) => item._id === String(record.studentId)) || students.find((item) => item._id === String(record.studentId));
+              const status = record.status || "Pending";
+              const rowKey = record._id || `${record.batchId}-${record.practicalName}-${record.studentId}`;
+              const remarkValue = Object.prototype.hasOwnProperty.call(practicalRemarkDrafts, rowKey) ? practicalRemarkDrafts[rowKey] : (record.remarks || "");
+              const savePracticalRow = (nextStatus = status, nextRemarks = remarkValue) => activeBatch && onPracticalRecord({ batchId: activeBatch._id, studentId: String(record.studentId), practicalName: record.practicalName, module: record.module || "", status: nextStatus, remarks: nextRemarks, faculty: record.faculty || student?.teacher || user?.name || "" });
+              const statusTone = status === "Completed" ? "bg-emerald-50 text-emerald-700" : status === "Needs Repeat" ? "bg-rose-50 text-rose-700" : status === "In Progress" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700";
+              return <article key={rowKey} className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-indigo-200 hover:shadow-sm xl:grid-cols-[minmax(190px,.9fr)_minmax(190px,.9fr)_170px_minmax(180px,1fr)_40px] xl:items-center">
+                <div className="min-w-0"><span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-slate-400">Practical</span><h4 className="truncate text-sm font-bold text-slate-900" title={record.practicalName}>{record.practicalName}</h4><p className="mt-1 truncate text-xs text-slate-500">{record.module || "General module"}{record.dateConducted ? ` | ${formatDate(record.dateConducted)}` : ""}</p></div>
+                <div className="min-w-0">{student ? <button type="button" className="flex w-full min-w-0 items-center gap-3 text-left" onClick={() => onOpen(student)}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700">{initials(student.fullName)}</span><span className="min-w-0"><span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-slate-400 xl:hidden">Candidate</span><b className="block truncate text-sm font-semibold text-slate-800">{student.fullName}</b><span className="mt-0.5 block truncate text-xs text-slate-500">{student.admissionNumber || student.phone || "Student record"}</span></span></button> : <div className="text-xs text-slate-500">Candidate not found</div>}</div>
+                <label className="block"><span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-slate-400 xl:hidden">Status</span><select className={`h-10 w-full rounded-lg border border-transparent px-3 text-xs font-semibold outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 ${statusTone}`} value={status} onChange={(event) => savePracticalRow(event.target.value, remarkValue)}>{practicalStatuses.map((option) => <option key={option}>{option}</option>)}</select></label>
+                <label className="block min-w-0"><span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-slate-400 xl:hidden">Faculty remarks</span><input className="h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" value={remarkValue} placeholder="Add a remark" onChange={(event) => setPracticalRemarkDrafts((current) => ({ ...current, [rowKey]: event.target.value }))} /></label>
+                <button type="button" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100" title="Save practical remarks" onClick={() => savePracticalRow()}><CheckCircle2 size={15} /><span className="xl:hidden">Save</span></button>
+              </article>;
+            })}</div> : <div className="flex min-h-48 flex-col items-center justify-center px-5 py-10 text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-amber-700"><ClipboardList size={20} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">No practicals created yet</h4><p className="mt-1 max-w-sm text-xs text-slate-500">Create a practical assessment to start tracking student performance.</p>{canCreatePracticals && <button type="button" className="mt-4 inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white" onClick={() => setShowPracticalForm(true)}><Plus size={14} />Add first practical</button>}</div>}
+          </section>
         </div>
       ) : academicTab === "notes" ? (
-        <div className="card academic-card study-notes-card">
-          <div className="card-head">
-            <div><h3>{activeBatch ? `${activeBatch.name} notes` : "Study notes"}</h3><div className="sub">Upload notes and study files for students in this batch</div></div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); }}>Change batch</button>
-          </div>
-          {activeBatch && (
-            <form className="academic-topic-form study-note-form" onSubmit={(event) => onUploadStudyNote(event, activeBatch)}>
-              <div className="field"><RequiredLabel required>Title</RequiredLabel><input name="title" placeholder="Module 1 notes" required /></div>
-              <div className="field"><RequiredLabel>Module</RequiredLabel><input name="module" placeholder="Healthcare Operations" /></div>
-              <div className="field"><RequiredLabel>File</RequiredLabel><input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.webp,.txt" /></div>
-              <div className="field"><RequiredLabel>Video / reference URL</RequiredLabel><input name="referenceUrl" type="url" placeholder="https://youtube.com/..." /></div>
-              <div className="field full"><RequiredLabel>Description</RequiredLabel><input name="description" placeholder="Short message for students" /></div>
-              <button className="btn btn-primary"><Plus size={14} /> Share resource</button>
-            </form>
-          )}
-          <div className="study-note-list">
-            {batchStudyNotes.map((note) => (
-              <article className="study-note-row" key={note._id}>
-                <span className="study-note-icon"><FileText size={16} /></span>
-                <div>
-                  <b>{note.title}</b>
-                  <p>{note.module || "General"} | {note.resourceType || (note.referenceUrl ? "Reference" : "File")} | {note.file?.originalName || note.referenceUrl || "Study resource"} | {formatDate(note.createdAt)}{note.uploadedBy ? ` | ${note.uploadedBy}` : ""}</p>
-                  {note.description && <small>{note.description}</small>}
-                </div>
-                <div className="action-icons">
-                  {note.file?.storedName && <button type="button" className="action-icon-btn action-icon-primary" title="Download note" onClick={() => onDownloadStudyNote(note)}><Download size={14} /></button>}
-                  {note.referenceUrl && <button type="button" className="action-icon-btn action-icon-primary" title="Open reference" onClick={() => window.open(note.referenceUrl, "_blank", "noopener,noreferrer")}><ExternalLink size={14} /></button>}
-                  <button type="button" className="action-icon-btn action-icon-danger" title="Delete note" onClick={() => onDeleteStudyNote(note)}><Trash2 size={14} /></button>
-                </div>
-              </article>
-            ))}
-            {activeBatch && !batchStudyNotes.length && <div className="empty-state"><h4>No notes uploaded yet</h4><p>Upload notes once, and students in this batch can download them from LMS.</p></div>}
-            {!activeBatch && <div className="empty-state"><h4>Select a batch to manage notes</h4></div>}
-          </div>
+        <div className="space-y-4">
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+            <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-700"><BookOpen size={19} /></span><div className="min-w-0"><h2 className="truncate text-base font-bold text-slate-900">{activeBatch ? `${activeBatch.name} resources` : "Study resources"}</h2><p className="mt-1 text-xs text-slate-500">Share learning materials and reference links with this batch</p></div></div>
+            <div className="flex items-center gap-2"><span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">{batchStudyNotes.length} {batchStudyNotes.length === 1 ? "resource" : "resources"}</span><button type="button" onClick={() => { setAcademicTab("batches"); setSelectedBatchId(""); }} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50">Change batch</button></div>
+          </section>
+
+          {activeBatch ? <form className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" onSubmit={(event) => onUploadStudyNote(event, activeBatch)}>
+            <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4"><span className="grid h-9 w-9 place-items-center rounded-lg bg-blue-50 text-blue-700"><Plus size={17} /></span><div><h3 className="text-sm font-bold text-slate-900">Add a learning resource</h3><p className="mt-1 text-xs text-slate-500">Attach a file, share a reference link, or add both.</p></div></div>
+            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Resource title <span className="text-rose-500">*</span></span><input name="title" placeholder="e.g. Module 1 notes" required className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Module</span><input name="module" placeholder="e.g. Healthcare Operations" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Attach file</span><input name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.webp,.txt" className="h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-white file:px-2 file:py-1 file:text-xs file:font-semibold file:text-indigo-700" /></label>
+              <label className="block min-w-0"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Reference URL</span><input name="referenceUrl" type="url" placeholder="https://youtube.com/..." className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <label className="block min-w-0 sm:col-span-2 xl:col-span-3"><span className="mb-1.5 block text-xs font-semibold text-slate-700">Description</span><input name="description" placeholder="Add a short message to help students understand this resource" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></label>
+              <div className="flex items-end"><button className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"><Plus size={15} />Share resource</button></div>
+            </div>
+          </form> : <section className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-300 bg-white p-5"><div><h3 className="text-sm font-semibold text-slate-800">Select a batch to manage resources</h3><p className="mt-1 text-xs text-slate-500">Choose a batch to view or upload its learning materials.</p></div><button type="button" onClick={() => setAcademicTab("batches")} className="inline-flex h-9 shrink-0 items-center rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white">Choose batch</button></section>}
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"><div><h3 className="text-sm font-bold text-slate-900">Resource library</h3><p className="mt-1 text-xs text-slate-500">Materials available to students in {activeBatch?.name || "the selected batch"}</p></div><span className="text-xs font-medium text-slate-500">{batchStudyNotes.length} items</span></div>
+            {activeBatch && batchStudyNotes.length ? <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">{batchStudyNotes.map((note) => <article key={note._id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 transition hover:border-indigo-200 hover:shadow-sm">
+              <div className="flex items-start justify-between gap-3"><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${note.referenceUrl && !note.file?.storedName ? "bg-violet-50 text-violet-700" : "bg-indigo-50 text-indigo-700"}`}>{note.referenceUrl && !note.file?.storedName ? <ExternalLink size={17} /> : <FileText size={17} />}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">{note.module || "General"}</span></div>
+              <h4 className="mt-3 truncate text-sm font-bold text-slate-900" title={note.title}>{note.title}</h4><p className="mt-1 line-clamp-2 min-h-8 text-xs leading-relaxed text-slate-500">{note.description || note.file?.originalName || note.referenceUrl || "Learning material shared with this batch."}</p>
+              <div className="mt-3 flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-[10px] text-slate-500"><span className="shrink-0 rounded-md bg-white px-2 py-1 font-semibold text-slate-600">{note.resourceType || (note.referenceUrl ? "Reference" : "File")}</span><span className="truncate" title={note.file?.originalName || note.referenceUrl || "Study resource"}>{note.file?.originalName || note.referenceUrl || "Study resource"}</span></div>
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3"><span className="min-w-0 truncate text-[10px] text-slate-400" title={note.uploadedBy || undefined}>{formatDate(note.createdAt)}{note.uploadedBy ? ` · ${note.uploadedBy}` : ""}</span><div className="flex shrink-0 items-center gap-1">{note.file?.storedName && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-700" title="Download file" aria-label="Download file" onClick={() => onDownloadStudyNote(note)}><Download size={15} /></button>}{note.referenceUrl && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-700" title="Open reference" aria-label="Open reference" onClick={() => window.open(note.referenceUrl, "_blank", "noopener,noreferrer")}><ExternalLink size={15} /></button>}<button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Delete resource" aria-label="Delete resource" onClick={() => onDeleteStudyNote(note)}><Trash2 size={15} /></button></div></div>
+            </article>)}</div> : activeBatch ? <div className="flex min-h-48 flex-col items-center justify-center px-5 py-10 text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><BookOpen size={20} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">No resources shared yet</h4><p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">Upload notes, worksheets, or useful reference links. Students in this batch can access them from their LMS.</p></div> : null}
+          </section>
         </div>
       ) : academicTab === "logs" ? (
         <div className="academic-log-shell">
@@ -9979,50 +10238,76 @@ function LogsPanel({ logs, onSelect, onRefresh }: { logs: AttendanceSummary[]; o
     : logs;
 
   return (
-    <div className="logs-prototype">
-      <div className="filter-bar logs-filter-bar">
-        <input className="fbtn" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student..." />
-        <div className="filter-spacer" />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by student, ID, or batch" />
+        </label>
         <div className="flex items-center gap-2">
-          {onRefresh && <button type="button" className="btn btn-ghost" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onRefresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh attendance logs"); } finally { setRefreshing(false); } }}><RefreshCw size={15} className={refreshing ? "spin-icon" : ""} /> {refreshing ? "Refreshing..." : "Refresh"}</button>}
-          <button className="btn btn-ghost" onClick={() => downloadExcelFile(["Student", "Theory", "Practical", "Present", "Absent", "Late", "Leave", "Total"], filteredLogs.map((log) => [log.studentName || log.studentId, log.theoretical || 0, log.practical || 0, log.present, log.absent, log.late, log.leave, log.total]), "imed-attendance-logs")}><Download size={15} /> Download Excel</button>
+          {onRefresh && <button type="button" className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 disabled:opacity-60" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onRefresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh attendance logs"); } finally { setRefreshing(false); } }}><RefreshCw size={14} className={refreshing ? "spin-icon" : ""} />{refreshing ? "Refreshing" : "Refresh"}</button>}
+          <button type="button" className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700" onClick={() => downloadExcelFile(["Student", "Theory", "Practical", "Present", "Absent", "Late", "Excused", "Total"], filteredLogs.map((log) => [log.studentName || log.studentId, log.theoretical || 0, log.practical || 0, log.present, log.absent, log.late, log.leave, log.total]), "imed-attendance-logs")}><Download size={14} />Download Excel</button>
         </div>
       </div>
-      <div className="card logs-card">
-        <div className="table-wrap logs-table-wrap">
-          <table className="logs-table">
-            <thead><tr><th>Student</th><th>Theory</th><th>Practical</th><th>Present</th><th>Absent</th><th>Late</th><th>Leave</th><th>Total</th><th /></tr></thead>
-            <tbody>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4 sm:px-5">
+          <div><h4 className="text-sm font-bold text-slate-900">Student attendance summary</h4><p className="mt-1 text-xs text-slate-500">Session counts by class type and attendance status</p></div>
+          <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">{filteredLogs.length} {filteredLogs.length === 1 ? "student" : "students"}</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[920px] table-fixed border-collapse text-left">
+            <colgroup><col className="w-[28%]" /><col className="w-[9%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[10%]" /><col className="w-[9%]" /><col className="w-[10%]" /><col className="w-[7%]" /><col className="w-[12%]" /></colgroup>
+            <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-400"><tr>{["Student", "Theory", "Practical", "Present", "Absent", "Late", "Excused", "Total", ""].map((heading, index) => <th key={heading || `action-${index}`} className={`border-b border-slate-100 px-4 py-3 ${index > 0 ? "text-center" : "text-left"}`}>{heading}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
               {filteredLogs.map((log) => (
-                <tr key={log.studentId} className="clickable">
-                  <td><div className="lead-name-cell"><span className="avatar lead-avatar">{initials(log.studentName || log.studentId)}</span><div><div className="cell-name">{log.studentName || log.studentId}</div><div className="cell-sub">{[log.course, log.batch].filter(Boolean).join(" - ") || "Attendance summary"}</div></div></div></td>
-                  <td><span className="badge badge-blue">{log.theoretical || 0}</span></td>
-                  <td><span className="badge badge-amber">{log.practical || 0}</span></td>
-                  <td><span className="badge badge-teal">{log.present}</span></td>
-                  <td><span className="badge badge-red">{log.absent}</span></td>
-                  <td><span className="badge badge-amber">{log.late}</span></td>
-                  <td><span className="badge badge-purple">{log.leave}</span></td>
-                  <td className="mono">{log.total}</td>
-                  <td><button className="btn btn-sm btn-soft" onClick={() => onSelect(log)}>View detail</button></td>
+                <tr key={log.studentId} className="transition-colors hover:bg-slate-50/80">
+                  <td className="px-4 py-4"><div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-xs font-bold text-indigo-700">{initials(log.studentName || log.studentId)}</span><div className="min-w-0"><div className="truncate text-sm font-semibold text-slate-900">{log.studentName || log.studentId}</div><div className="mt-1 truncate text-xs text-slate-500">{[log.course, log.batch].filter(Boolean).join(" · ") || "Attendance summary"}</div></div></div></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-blue-700">{log.theoretical || 0}</span></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-700">{log.practical || 0}</span></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700">{log.present}</span></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-rose-700">{log.absent}</span></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-orange-700">{log.late}</span></td>
+                  <td className="px-4 py-4 text-center"><span className="inline-flex min-w-8 justify-center rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-violet-700">{log.leave}</span></td>
+                  <td className="px-4 py-4 text-center text-sm font-bold tabular-nums text-slate-800">{log.total}</td>
+                  <td className="px-4 py-4 text-center"><button type="button" className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition hover:border-indigo-200 hover:bg-indigo-100" onClick={() => onSelect(log)}>Details<ArrowRight size={13} /></button></td>
                 </tr>
               ))}
-              {!filteredLogs.length && <tr><td colSpan={9}><div className="empty-state"><h4>No attendance logs found</h4></div></td></tr>}
+              {!filteredLogs.length && <tr><td colSpan={9} className="px-4 py-14 text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-slate-400"><Search size={18} /></div><h4 className="mt-3 text-sm font-semibold text-slate-800">No attendance logs found</h4><p className="mt-1 text-xs text-slate-500">Try a different name, ID, or batch.</p></td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
 
 function AttendanceDetailPanel({ summary, logs, filters, setFilters, onBack }: { summary: AttendanceSummary | null; logs: Attendance[]; filters: AttendanceDetailFilters; setFilters: (filters: AttendanceDetailFilters) => void; onBack: () => void }) {
-  const baseDate = logs[0]?.date ? new Date(logs[0].date) : new Date();
+  const [calendarDate, setCalendarDate] = useState(() => {
+    const initial = logs[0]?.date ? new Date(logs[0].date) : new Date();
+    return new Date(initial.getFullYear(), initial.getMonth(), 1);
+  });
+  useEffect(() => {
+    const firstLogDate = logs[0]?.date ? new Date(logs[0].date) : null;
+    if (firstLogDate) setCalendarDate(new Date(firstLogDate.getFullYear(), firstLogDate.getMonth(), 1));
+  }, [summary?.studentId, logs[0]?.date]);
+  const baseDate = calendarDate;
   const year = baseDate.getFullYear();
   const month = baseDate.getMonth();
   const monthName = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(baseDate);
+  const shiftMonth = (amount: number) => {
+    const target = new Date(year, month + amount, 1);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    const dateValue = (day: number) => `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    setCalendarDate(target);
+    setFilters({ ...filters, dateFrom: dateValue(1), dateTo: dateValue(lastDay) });
+  };
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const byDay = new Map(logs.map((record) => [new Date(record.date || "").getDate(), record]));
+  const byDay = new Map(logs.map((record) => {
+    const recordDate = new Date(record.date || "");
+    return [recordDate.getDate(), recordDate.getFullYear() === year && recordDate.getMonth() === month ? record : undefined] as const;
+  }).filter((entry): entry is readonly [number, Attendance] => Boolean(entry[1])));
   const cells = [
     ...Array.from({ length: firstDay }, (_, index) => ({ key: `blank-${index}`, day: 0, status: "" })),
     ...Array.from({ length: daysInMonth }, (_, index) => {
@@ -10039,56 +10324,67 @@ function AttendanceDetailPanel({ summary, logs, filters, setFilters, onBack }: {
     practical: logs.filter((record) => record.nature === "Practical").length,
   };
   const total = logs.length || summary?.total || 0;
-  const presentPercent = total ? Math.round(((counts.Present || summary?.present || 0) / total) * 1000) / 10 : 0;
+  const presentCount = logs.length ? counts.Present : summary?.present || 0;
+  const presentPercent = total ? Math.round((presentCount / total) * 1000) / 10 : 0;
 
   return (
-    <div className="attdetail-prototype">
-      <button className="btn btn-ghost attdetail-back" onClick={onBack}>{"<-"} Back to logs</button>
-      <div className="two-col attdetail-grid">
-        <div className="card attdetail-card">
-          <div className="card-head"><div><h3>{summary?.studentName || "Student"} - {monthName}</h3><div className="sub">{[summary?.course, summary?.batch].filter(Boolean).join(" - ") || "Attendance calendar"}</div></div></div>
-          <div className="card-body">
-            <div className="cal-grid">
-              {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => <div className="cal-dow" key={`${day}-${index}`}>{day}</div>)}
-              {cells.map((cell) => <div className={`cal-cell ${cell.day ? cell.status.toLowerCase() : "blank"}`} key={cell.key}>{cell.day || ""}</div>)}
+    <div className="space-y-4">
+      <button type="button" onClick={onBack} className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50"><ArrowLeft size={14} />Back to logs</button>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-indigo-50/70 via-white to-white px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-100 text-sm font-bold text-indigo-700">{initials(summary?.studentName || "Student")}</span><div className="min-w-0"><h2 className="truncate text-base font-bold text-slate-900">{summary?.studentName || "Student"}</h2><p className="mt-1 truncate text-xs text-slate-500">{[summary?.course, summary?.batch].filter(Boolean).join(" · ") || "Attendance record"}</p></div></div>
+          <span className="rounded-full border border-indigo-100 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700">{total} {total === 1 ? "class" : "classes"}</span>
+        </div>
+
+        <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] lg:p-5">
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3"><div><h3 className="text-sm font-bold text-slate-900">Attendance calendar</h3><p className="mt-1 text-xs text-slate-500">Daily attendance status</p></div><div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"><button type="button" aria-label="Show previous month attendance" onClick={() => shiftMonth(-1)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-indigo-700 hover:shadow-sm"><ArrowLeft size={15} /></button><span className="min-w-[118px] px-2 text-center text-xs font-semibold text-slate-800">{monthName}</span><button type="button" aria-label="Show next month attendance" onClick={() => shiftMonth(1)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-indigo-700 hover:shadow-sm"><ArrowRight size={15} /></button></div></div>
+            <div className="p-3 sm:p-4">
+              <div className="grid grid-cols-7 gap-2">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div className="pb-1 text-center text-[10px] font-bold uppercase tracking-wide text-slate-400" key={day}>{day}</div>)}
+                {cells.map((cell) => {
+                  const statusStyle = cell.status === "Present" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : cell.status === "Absent" ? "border-rose-200 bg-rose-50 text-rose-800" : cell.status === "Late" ? "border-amber-200 bg-amber-50 text-amber-800" : cell.status === "Leave" ? "border-violet-200 bg-violet-50 text-violet-800" : "border-slate-100 bg-white text-slate-600";
+                  return <div key={cell.key} className={`grid aspect-square min-h-9 place-items-center rounded-xl border text-xs font-semibold tabular-nums sm:min-h-12 ${cell.day ? statusStyle : "border-transparent bg-transparent"}`} title={cell.status ? `${cell.day} ${monthName}: ${cell.status === "Leave" ? "Excused" : cell.status}` : undefined}>{cell.day || ""}</div>;
+                })}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-[11px] font-medium text-slate-600">
+                {[{ label: "Present", color: "bg-emerald-500" }, { label: "Absent", color: "bg-rose-500" }, { label: "Late", color: "bg-amber-500" }, { label: "Excused", color: "bg-violet-500" }].map((item) => <span className="inline-flex items-center gap-2" key={item.label}><i className={`h-2 w-2 rounded-full ${item.color}`} />{item.label}</span>)}
+              </div>
             </div>
-            <div className="legend">
-              <span><i style={{ background: "var(--teal-500)" }} />Present</span>
-              <span><i style={{ background: "var(--red-500)" }} />Absent</span>
-              <span><i style={{ background: "var(--amber-500)" }} />Late</span>
-              <span><i style={{ background: "var(--purple-500)" }} />Leave</span>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-sm font-bold text-slate-900">Filters &amp; summary</h3><p className="mt-1 text-xs text-slate-500">Narrow records and review attendance counts</p></div>
+            <div className="space-y-3 p-4">
+              <div><label className="mb-1.5 block text-[11px] font-semibold text-slate-600">Date range</label><div className="grid grid-cols-2 gap-2"><input aria-label="From date" type="date" className="h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" value={filters.dateFrom} onChange={(event) => setFilters({ ...filters, dateFrom: event.target.value })} /><input aria-label="To date" type="date" className="h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" value={filters.dateTo} onChange={(event) => setFilters({ ...filters, dateTo: event.target.value })} /></div></div>
+              <div className="grid grid-cols-2 gap-2"><label className="min-w-0"><span className="mb-1.5 block text-[11px] font-semibold text-slate-600">Status</span><select className="h-10 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All</option>{attendanceStatuses.map((status) => <option key={status} value={status}>{status === "Leave" ? "Excused" : status}</option>)}</select></label><label className="min-w-0"><span className="mb-1.5 block text-[11px] font-semibold text-slate-600">Class type</span><select className="h-10 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" value={filters.nature} onChange={(event) => setFilters({ ...filters, nature: event.target.value })}><option value="">All</option><option>Theoretical</option><option>Practical</option></select></label></div>
+              <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3"><div className="rounded-lg bg-blue-50 px-3 py-2"><span className="block text-[10px] font-medium text-blue-700">Theory classes</span><b className="mt-1 block text-lg leading-none tabular-nums text-blue-900">{natureCounts.theoretical || summary?.theoretical || 0}</b></div><div className="rounded-lg bg-amber-50 px-3 py-2"><span className="block text-[10px] font-medium text-amber-700">Practical classes</span><b className="mt-1 block text-lg leading-none tabular-nums text-amber-900">{natureCounts.practical || summary?.practical || 0}</b></div></div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-slate-50 p-3 text-xs"><div className="flex justify-between gap-2"><span className="text-slate-500">Present</span><b className="tabular-nums text-emerald-700">{presentCount}</b></div><div className="flex justify-between gap-2"><span className="text-slate-500">Absent</span><b className="tabular-nums text-rose-700">{logs.length ? counts.Absent : summary?.absent || 0}</b></div><div className="flex justify-between gap-2"><span className="text-slate-500">Late</span><b className="tabular-nums text-amber-700">{logs.length ? counts.Late : summary?.late || 0}</b></div><div className="flex justify-between gap-2"><span className="text-slate-500">Excused</span><b className="tabular-nums text-violet-700">{logs.length ? counts.Leave : summary?.leave || 0}</b></div></div>
+              <div className="flex items-center justify-between rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2.5"><span className="text-xs font-semibold text-indigo-800">Attendance rate</span><span className="text-sm font-bold tabular-nums text-indigo-800">{presentPercent}%</span></div>
+              <button type="button" className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50" onClick={() => downloadExcelFile(["Date", "Nature", "Status", "Note"], logs.map((record) => [formatDate(record.date), record.nature || "Theoretical", record.status === "Leave" ? "Excused" : record.status, record.note]), "imed-attendance-detail")}><Download size={14} />Download day-wise Excel</button>
             </div>
           </div>
         </div>
-        <div className="card attdetail-card">
-          <div className="card-head"><div><h3>Filters & stats</h3></div></div>
-          <div className="card-body">
-            <div className="field"><label>Date range</label><div className="date-range-row"><input type="date" className="fbtn" value={filters.dateFrom} onChange={(event) => setFilters({ ...filters, dateFrom: event.target.value })} /><input type="date" className="fbtn" value={filters.dateTo} onChange={(event) => setFilters({ ...filters, dateTo: event.target.value })} /></div></div>
-            <div className="field"><label>Status</label><select className="fbtn attdetail-status" value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All</option>{attendanceStatuses.map((status) => <option key={status}>{status}</option>)}</select></div>
-            <div className="field"><label>Class nature</label><select className="fbtn attdetail-status" value={filters.nature} onChange={(event) => setFilters({ ...filters, nature: event.target.value })}><option value="">All</option><option>Theoretical</option><option>Practical</option></select></div>
-            <div className="kv-row"><span className="k">Theory classes</span><span className="v">{natureCounts.theoretical || summary?.theoretical || 0}</span></div>
-            <div className="kv-row"><span className="k">Practical classes</span><span className="v">{natureCounts.practical || summary?.practical || 0}</span></div>
-            <div className="kv-row"><span className="k">Present days</span><span className="v">{counts.Present || summary?.present || 0}</span></div>
-            <div className="kv-row"><span className="k">Absent days</span><span className="v">{counts.Absent || summary?.absent || 0}</span></div>
-            <div className="kv-row"><span className="k">Late days</span><span className="v">{counts.Late || summary?.late || 0}</span></div>
-            <div className="kv-row"><span className="k">Leave days</span><span className="v">{counts.Leave || summary?.leave || 0}</span></div>
-            <div className="kv-row"><span className="k">Attendance %</span><span className="v">{presentPercent}%</span></div>
-            <button className="btn btn-ghost attdetail-download" onClick={() => downloadExcelFile(["Date", "Nature", "Status", "Note"], logs.map((record) => [formatDate(record.date), record.nature || "Theoretical", record.status, record.note]), "imed-attendance-detail")}><Download size={15} /> Download day-wise Excel</button>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4 sm:px-5"><div><h3 className="text-sm font-bold text-slate-900">Day-wise class logs</h3><p className="mt-1 text-xs text-slate-500">Individual theory and practical attendance records</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">{logs.length} records</span></div>
+        {logs.length ? <>
+          <div className="hidden grid-cols-[minmax(180px,.9fr)_minmax(150px,.8fr)_minmax(140px,.7fr)_minmax(180px,1.4fr)] items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-400 md:grid"><span>Class date</span><span>Class type</span><span>Attendance</span><span>Teacher note</span></div>
+          <div className="divide-y divide-slate-100">
+            {logs.map((record) => {
+              const statusTone = record.status === "Present" ? "bg-emerald-50 text-emerald-700 ring-emerald-100" : record.status === "Absent" ? "bg-rose-50 text-rose-700 ring-rose-100" : record.status === "Late" ? "bg-amber-50 text-amber-700 ring-amber-100" : "bg-violet-50 text-violet-700 ring-violet-100";
+              const natureTone = record.nature === "Practical" ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-blue-700";
+              return <article key={`${record.date}-${record.nature}-${record.status}`} className="grid gap-3 px-4 py-4 transition-colors hover:bg-slate-50/70 md:grid-cols-[minmax(180px,.9fr)_minmax(150px,.8fr)_minmax(140px,.7fr)_minmax(180px,1.4fr)] md:items-center md:gap-4 md:px-5">
+                <div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><CalendarDays size={16} /></span><div className="min-w-0"><span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400 md:hidden">Class date</span><b className="block truncate text-sm font-semibold text-slate-800">{formatDate(record.date)}</b><span className="mt-0.5 block text-[10px] text-slate-400">Class session</span></div></div>
+                <div className="flex min-w-0 items-center gap-2 md:block"><span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 md:hidden">Class type</span><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${natureTone}`}><BookOpen size={11} />{record.nature === "Practical" ? "Practical" : "Theory"}</span></div>
+                <div className="flex min-w-0 items-center gap-2 md:block"><span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 md:hidden">Attendance</span><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ring-inset ${statusTone}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{record.status === "Leave" ? "Excused" : record.status}</span></div>
+                <div className="min-w-0 border-l-2 border-slate-100 pl-3 md:border-0 md:pl-0"><span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400 md:hidden">Teacher note</span><p className={`mt-1 break-words text-xs leading-relaxed md:mt-0 ${record.note ? "text-slate-600" : "text-slate-400"}`}>{record.note || "No note recorded for this class."}</p></div>
+              </article>;
+            })}
           </div>
-        </div>
-      </div>
-      <div className="card attdetail-card">
-        <div className="card-head"><div><h3>Day-wise class logs</h3><div className="sub">Theory and practical records for this candidate</div></div></div>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Date</th><th>Nature</th><th>Status</th><th>Note</th></tr></thead>
-            <tbody>
-              {logs.map((record) => <tr key={`${record.date}-${record.nature}-${record.status}`}><td className="mono">{formatDate(record.date)}</td><td><span className={`badge ${record.nature === "Practical" ? "badge-amber" : "badge-blue"}`}>{record.nature === "Practical" ? "Practical" : "Theory"}</span></td><td><span className={`badge ${record.status === "Present" ? "badge-green" : record.status === "Absent" ? "badge-red" : record.status === "Late" ? "badge-amber" : "badge-purple"}`}>{record.status}</span></td><td>{record.note || "-"}</td></tr>)}
-              {!logs.length && <tr><td colSpan={4}><div className="empty-state"><h4>No day-wise logs found</h4></div></td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        </> : <div className="flex min-h-44 flex-col items-center justify-center px-5 py-10 text-center"><span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-slate-400"><CalendarDays size={18} /></span><h4 className="mt-3 text-sm font-semibold text-slate-800">No day-wise logs found</h4><p className="mt-1 text-xs text-slate-500">Try changing your filters.</p></div>}
+      </section>
     </div>
   );
 }
@@ -18791,8 +19087,8 @@ function CrmStyles() {
       .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}.badge-gray{background:#f1f2f6;color:var(--text-600)}.badge-amber{background:var(--amber-50);color:var(--amber-700)}.badge-red{background:var(--red-50);color:var(--red-700)}.badge-green{background:var(--green-50);color:var(--green-700)}.badge-blue{background:var(--blue-50);color:var(--indigo-600)}.badge-purple{background:var(--purple-50);color:var(--purple-700)}.badge-junk{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}.btn-green{background:var(--green-50);color:var(--green-700)}.leads-filter-bar{gap:10px;margin-bottom:14px}.leads-filter-bar .fbtn{height:34px}.leads-filter-bar .lead-search-input{width:200px}.leads-filter-bar .filter-spacer{flex:1}.leads-card{border-radius:14px;overflow:hidden}.leads-table-wrap{overflow-x:auto}.leads-table{min-width:1300px}.leads-table thead th{height:38px;padding:10px 12px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px}.leads-table tbody td{height:58px;padding:10px 12px;color:#333a56}.leads-table tbody tr:hover{background:#f8f9fd}.lead-name-cell{display:flex;align-items:center;gap:9px}.avatar{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:11.5px;flex:0 0 30px}.lead-avatar{background:#eef3ff;color:#4f6bff;border-radius:8px}.leads-table .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.leads-table .cell-sub{font-size:11px;color:#99a1b3;margin-top:3px}.leads-table .mini-select,.leads-table .stage-select{height:29px;max-width:150px;border:1px solid var(--border);border-radius:7px;background:#fff;padding:5px 8px;font-size:11.5px;color:var(--text-700)}.leads-table .stage-select{max-width:118px}.leads-table .feedback-select{max-width:132px;font-weight:700;border-radius:999px}.feedback-select.badge-red{background:var(--red-50);color:var(--red-700);border-color:#f7d7d7}.feedback-select.badge-gray{background:#f1f2f6;color:var(--text-600)}.feedback-select.badge-amber{background:var(--amber-50);color:var(--amber-700);border-color:#f5dfaf}.feedback-select.badge-blue{background:var(--blue-50);color:var(--indigo-600);border-color:#dbe2ff}.feedback-select.badge-green{background:var(--green-50);color:var(--green-700);border-color:#caefdf}.feedback-select.badge-purple{background:var(--purple-50);color:var(--purple-700);border-color:#ded2fb}.feedback-select.badge-junk{background:#fee2e2;color:#991b1b;border-color:#fecaca}.leads-table .btn-soft{background:var(--indigo-100);color:var(--indigo-600);box-shadow:none}.leads-table .empty-state h4{margin:0 0 4px;color:var(--text-600);font-size:13px}.leads-table .empty-state p{margin:0;font-size:12px;color:var(--text-400)}.pill-tabs{display:inline-flex;align-items:center;gap:4px;background:#EAEFF8;border:1px solid #D2DCEE;border-radius:999px;padding:4px;box-shadow:inset 0 1px 2px rgba(16,20,40,.04);max-width:100%;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}.pill-tabs::-webkit-scrollbar{display:none}.pill-tab{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:600;color:var(--text-600);background:transparent;border:1px solid transparent;white-space:nowrap;line-height:1;cursor:pointer;transition:all .15s ease;flex-shrink:0}.pill-tab svg{flex-shrink:0}.pill-tab:hover{color:var(--text-900);background:rgba(255,255,255,.55)}.pill-tab.active{background:#FFFFFF;color:var(--indigo-600);font-weight:700;border-color:rgba(79,107,255,.22);box-shadow:0 2px 6px rgba(16,20,40,.08)}.admissions-tabs{width:max-content;margin-bottom:16px}.admissions-card{border-radius:14px;overflow:hidden}.admissions-table{width:100%;min-width:980px;border-collapse:collapse}.admissions-table thead th{height:42px;padding:11px 16px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px;font-weight:700;white-space:nowrap;border-bottom:1px solid var(--border)}.admissions-table thead th:last-child{text-align:right}.admissions-table tbody td{height:70px;padding:12px 16px;color:#333a56;vertical-align:middle;border-bottom:1px solid var(--border-soft)}.admissions-table tbody tr:hover{background:#f8f9fd}.admissions-table th:nth-child(1),.admissions-table td:nth-child(1){width:24%;min-width:200px}.admissions-table th:nth-child(2),.admissions-table td:nth-child(2){width:10%;min-width:85px}.admissions-table th:nth-child(3),.admissions-table td:nth-child(3){width:12%;min-width:100px}.admissions-table th:nth-child(4),.admissions-table td:nth-child(4){width:13%;min-width:110px}.admissions-table th:nth-child(5),.admissions-table td:nth-child(5){width:11%;min-width:100px}.admissions-table th:nth-child(6),.admissions-table td:nth-child(6){width:12%;min-width:110px}.admissions-table th:nth-child(7),.admissions-table td:nth-child(7){width:18%;min-width:180px}.admissions-table th:nth-child(8),.admissions-table td:nth-child(8){width:8%;min-width:85px;text-align:right}.admissions-table .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.admissions-table .cell-sub{font-size:11px;color:#99a1b3;margin-top:3px}.admission-batch-cell{display:grid;align-content:center;gap:5px;max-width:220px}.admissions-table .student-mini-select{width:100%;max-width:180px;height:32px}.admission-batch-hint{display:grid;gap:1px;max-width:220px;color:var(--text-400);margin-top:0}.admission-batch-hint b{color:var(--amber-700);font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.admission-batch-hint span{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.admission-action-cell{text-align:right}.admission-action-cell .btn{height:32px;min-width:82px;justify-content:center}.mono{font-family:JetBrains Mono,monospace}.admissions-table .btn-primary{box-shadow:0 4px 10px rgba(79,107,255,.22)}.admissions-table .empty-state{padding:54px 20px;text-align:center}.admissions-table .empty-state h4{margin:0 0 6px;color:var(--text-600);font-size:14px;font-weight:700}.admissions-table .empty-state p{margin:0;font-size:12.5px;color:var(--text-400)}
       .leads-bulk-bar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:linear-gradient(90deg,#eef3ff,#f8faff);border:1px solid #c7d7fe;border-radius:10px;margin-bottom:14px;box-shadow:0 2px 8px rgba(79,107,255,.08);flex-wrap:wrap}.leads-bulk-count{font-weight:700;color:var(--indigo-600);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}.leads-bulk-actions{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}.leads-table th.col-select,.leads-table td.col-select{width:42px;min-width:42px;text-align:center;padding:0 8px}.lead-checkbox{width:16px;height:16px;cursor:pointer;accent-color:var(--indigo-500);border-radius:4px;vertical-align:middle}.leads-table tbody tr.row-selected{background:#eef3ff!important}.leads-table tbody tr.row-selected:hover{background:#e4ebff!important}
       .drawer-overlay{position:fixed;inset:0;background:rgba(10,14,29,.45);display:none;z-index:200}.drawer-overlay.show{display:block}.drawer{position:fixed;top:0;right:0;height:100vh;width:520px;max-width:94vw;background:#fff;box-shadow:-14px 0 40px rgba(10,14,29,.25);transform:translateX(100%);transition:transform .22s ease;z-index:201;display:flex;flex-direction:column}.drawer.show{transform:translateX(0)}.drawer-head{padding:20px 22px;border-bottom:1px solid var(--border-soft);display:flex;align-items:flex-start;gap:14px}.drawer-avatar{width:44px;height:44px;font-size:14px;background:linear-gradient(135deg,var(--indigo-500),#8A6BFF)}.drawer-title{flex:1;min-width:0}.drawer-title h3{margin:0;font-size:15px;line-height:1.25;color:var(--text-900)}.drawer-title .cell-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}.close-x{width:30px;height:30px;border-radius:8px;border:none;background:var(--bg);color:var(--text-600);font-size:15px}.drawer-body{flex:1;overflow-y:auto;padding:0 0 30px}.dtabs{display:flex;gap:2px;padding:0 22px;border-bottom:1px solid var(--border-soft)}.dtab{padding:12px 12px;font-size:12px;font-weight:700;color:var(--text-400);border:0;background:transparent;border-bottom:2px solid transparent}.dtab.active{color:var(--indigo-600);border-color:var(--indigo-500)}.dpane{display:none;padding:18px 22px}.dpane.active{display:block}.kv-row{display:flex;justify-content:space-between;gap:18px;padding:9px 0;border-bottom:1px solid var(--border-soft);font-size:12.5px}.kv-row .k{color:var(--text-400)}.kv-row .v{font-weight:600;color:var(--text-900);text-align:right;overflow-wrap:anywhere}.drawer-notes{margin-top:14px}.drawer-full-btn{width:100%;justify-content:center;margin-top:12px}.drawer-admit-btn{margin-top:8px}
-      .batch-metrics{grid-template-columns:repeat(3,1fr);margin-bottom:18px}.batch-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.batch-select-card{border:1px solid var(--border);background:#fff;border-radius:14px;padding:18px;text-align:left;box-shadow:0 1px 2px rgba(16,20,40,.05);cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}.batch-select-card:hover{transform:translateY(-2px);border-color:#b9c5ff;box-shadow:0 14px 30px rgba(79,107,255,.12)}.batch-select-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.batch-select-card h3{margin:0 0 6px;font-size:16px;color:#061633}.batch-select-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.batch-select-stats span{border:1px solid var(--border-soft);border-radius:9px;padding:9px 8px;color:var(--text-400);font-size:11px}.batch-select-stats b{display:block;color:#061633;font-size:15px}.calendar-connect-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 18px;margin-bottom:16px}.calendar-connect-card h3{margin:0 0 4px;font-size:15px;color:#061633}.calendar-connect-card .sub{font-size:12px;color:var(--text-400)}.calendar-connect-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.teacher-batches-card{margin-bottom:16px}.teacher-batches-card .card-body{padding:16px 18px}.teacher-batch-grid{grid-template-columns:repeat(auto-fit,minmax(280px,340px));align-items:stretch}.teacher-batch-grid .batch-select-card{min-height:176px;display:flex;flex-direction:column}.teacher-batch-grid .batch-select-stats{margin-top:auto;padding-top:18px}.teacher-action-grid{align-items:stretch}.teacher-action-grid>.card{min-height:258px}.teacher-row-list .crow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;min-height:72px}.teacher-row-list .who{min-width:0}.teacher-row-list .who>div{min-width:0}.teacher-row-list .nm,.teacher-row-list .mt{overflow:hidden;text-overflow:ellipsis;display:block}.teacher-row-list .nm{line-height:1.35}.teacher-row-list .mt{white-space:nowrap}.teacher-update-tag{min-width:78px;max-width:96px;justify-content:center;text-align:center;white-space:normal;line-height:1.2;padding:8px 10px}.selected-batch-head{margin-bottom:16px}.batch-grid{grid-template-columns:1.2fr .9fr;gap:16px}.batch-grid-single{display:grid;grid-template-columns:1fr;gap:16px}.batch-card{border-radius:14px;overflow:hidden}.batch-card .card-head{min-height:64px}.batch-table,.batch-roster-table{min-width:100%}.batch-table thead th,.batch-roster-table thead th{height:38px;padding:10px 12px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px}.batch-table tbody td,.batch-roster-table tbody td{height:56px;padding:11px 12px;color:#333a56}.batch-table tbody tr:hover,.batch-roster-table tbody tr:hover{background:#f8f9fd}.batch-table .selected-row{background:#f8f9fd}.batch-table .cell-name{font-weight:700;color:#161b33}.batch-roster-table .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.batch-roster-table .cell-sub{font-size:11px;color:#99a1b3;margin-top:3px}
-      .academic-shell{display:grid;gap:16px}.academic-selected-head{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:15px 18px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.academic-selected-head h3{margin:0;font-size:17px;color:#061633}.academic-tabs{display:flex;gap:6px;width:max-content;max-width:100%;overflow-x:auto;background:#fff;border:1px solid var(--border);border-radius:10px;padding:4px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.academic-tab{border:0;background:transparent;color:var(--text-600);border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:700;white-space:nowrap}.academic-tab.active{background:var(--indigo-500);color:#fff;box-shadow:0 4px 12px rgba(79,107,255,.25)}.academic-tab:disabled{opacity:.38;cursor:not-allowed}.batch-switch{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.batch-pill{flex:0 0 178px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:11px 14px;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,20,40,.04)}.batch-pill.selected{border-color:var(--indigo-500);box-shadow:0 0 0 1px var(--indigo-500) inset}.batch-pill span{display:block}.batch-pill .course{font-size:10.5px;color:var(--indigo-600);font-weight:800;text-transform:uppercase;letter-spacing:.04em}.batch-pill .nm{font-weight:800;color:#061633;font-size:13.5px;margin:3px 0}.batch-pill .meta{font-size:11px;color:var(--text-400)}.academic-card{border-radius:14px;overflow:hidden}.academic-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.class-list{padding:0 18px 4px}.class-list-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-soft)}.class-list-item:last-child{border-bottom:0}.class-list-item .badge+.badge{margin-left:6px}.class-list-meta{margin-left:8px;color:var(--text-600);font-size:12px}.class-faculty{color:var(--text-400);font-size:12px;font-weight:700;white-space:nowrap}.academic-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--indigo-100);border:1px solid #cfd7ff;border-radius:12px;padding:13px 16px;color:var(--indigo-600);font-weight:700}.academic-banner-copy{display:grid;gap:8px}.class-color-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.class-color-legend span{display:inline-flex;align-items:center;gap:6px;color:var(--text-600);font-size:11.5px;font-weight:800}.class-color-legend i{width:12px;height:12px;border-radius:4px;border:1px solid var(--indigo-500);background:var(--indigo-100);box-shadow:0 1px 2px rgba(16,20,40,.05)}.class-color-legend i.practical{border-color:#f2bd62;background:var(--amber-50)}.academic-banner-actions,.academic-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.academic-banner .fbtn{height:34px;background:#fff}.academic-log-shell{display:grid;gap:12px}.academic-log-head{display:flex;align-items:center;justify-content:space-between}.academic-log-head h3{margin:0;font-size:15px;color:#061633}.academic-log-head .sub{font-size:12px;color:var(--text-400);margin-top:3px}.academic-roster-table{min-width:920px;width:100%;border-collapse:collapse}.academic-roster-table th{height:38px;padding:10px 8px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px;text-align:left}.academic-roster-table td{vertical-align:top;min-width:112px;padding:8px;border-bottom:1px solid var(--border-soft);color:#333a56}.academic-roster-table td:first-child{min-width:150px}.roster-slot{display:block;width:100%;border:1px solid var(--indigo-500);background:var(--indigo-100);color:var(--text-700);border-radius:9px;padding:7px 8px;text-align:left;margin-bottom:5px;font-size:11px}.roster-slot.practical{border-color:#f2bd62;background:var(--amber-50)}.roster-slot.selected{box-shadow:0 0 0 2px rgba(79,107,255,.22)}.roster-slot.preview{border-style:dashed;opacity:.55;filter:saturate(.6);pointer-events:none}.roster-slot strong,.roster-slot span,.roster-slot em{display:block}.roster-slot strong{font-size:11.5px;color:#061633}.roster-slot.preview strong{color:var(--text-600)}.roster-slot span{color:var(--text-600);margin-top:2px}.roster-slot em{font-style:normal;color:var(--text-400);font-size:10.5px;margin-top:3px}.roster-empty{color:var(--text-400);font-size:12px}.academic-topic-form{display:grid;grid-template-columns:1fr 1.2fr auto;gap:12px;align-items:end;padding:16px 18px;border-top:1px solid var(--border-soft);background:#fbfcff}.academic-topic-form .field{margin:0}.academic-tracker-list{padding:6px 18px 14px}.academic-tracker-row{display:grid;grid-template-columns:minmax(0,1fr) 172px 78px;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-soft)}.academic-tracker-row:last-child{border-bottom:0}.tracker-select{height:36px;border:1px solid var(--border);border-radius:9px;background:#fff;padding:0 10px;color:#061633;font-size:12px;font-weight:800}.tracker-covered,.tracker-completed{background:var(--teal-50);border-color:#b8eee7;color:var(--teal-700)}.tracker-in-progress,.tracker-needs-repeat{background:var(--amber-50);border-color:#f5dfaf;color:var(--amber-700)}.tracker-not-started,.tracker-pending{background:#f8f9fd;color:var(--text-600)}.topic-edit-modal{width:600px;max-width:calc(100vw - 24px);overflow:hidden}.topic-edit-body{grid-template-columns:repeat(2,minmax(0,1fr));padding:20px 22px 10px}.topic-edit-body .field:last-child{grid-column:1 / 2}.topic-edit-actions{display:flex;justify-content:flex-end;gap:10px;padding:12px 22px 22px}.topic-edit-actions .btn{min-width:104px;justify-content:center}.practical-table{min-width:860px;width:100%;border-collapse:collapse}.practical-table th{height:38px;padding:10px 14px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px;text-align:left}.practical-table td{padding:12px 14px;border-bottom:1px solid var(--border-soft);vertical-align:middle}.compact-row-button{border:0;background:transparent;padding:0;text-align:left}.compact-row-button span span{display:block}.practical-note{width:100%;height:34px}.academic-modal{width:650px;max-width:calc(100vw - 24px);overflow:hidden;background:#f8f9fd}.academic-modal .modal-head{position:static;padding:18px 22px;background:#fff}.academic-modal .modal-body{padding:18px 22px 20px;background:#f8f9fd}.academic-modal .modal-foot{padding:16px 22px;background:#fff}.class-context{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.class-context strong,.class-context em{display:block}.class-context strong{font-size:13.5px;color:#061633;font-weight:900}.class-context em{font-style:normal;color:var(--text-400);font-size:11.5px;margin-top:2px}.academic-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 20px}.academic-steps button{position:relative;display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 10px;text-align:left;color:var(--text-400);font-weight:800;cursor:default}.academic-steps button.done{cursor:pointer}.academic-steps button span{width:22px;height:22px;border-radius:999px;display:grid;place-items:center;background:#eef1f8;color:#6c7487;font-size:11px}.academic-steps button em{font-style:normal;font-size:12px}.academic-steps button.active{border-color:var(--indigo-500);color:var(--indigo-600);box-shadow:0 0 0 1px rgba(79,107,255,.15) inset}.academic-steps button.active span,.academic-steps button.done span{background:var(--indigo-500);color:#fff}.academic-steps button.done{color:#061633}.academic-modal .field{margin-bottom:18px}.academic-modal .field label{margin-bottom:9px}.academic-choice-section{display:grid;gap:20px}.mini-label{font-size:11px;font-weight:900;color:var(--text-400);text-transform:uppercase;letter-spacing:.04em;margin-bottom:9px}.academic-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.academic-choice{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:start;gap:12px;min-height:112px;border:1px solid var(--border);background:#fff;border-radius:14px;padding:15px 42px 36px 15px;text-align:left;color:#061633;box-shadow:0 2px 7px rgba(16,20,40,.04);cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease,background .18s ease}.academic-choice:hover{border-color:#bdc8ff;box-shadow:0 12px 28px rgba(79,107,255,.13);transform:translateY(-2px)}.academic-choice.active{border-color:var(--indigo-500);background:linear-gradient(180deg,#fff,#f4f6ff);box-shadow:0 0 0 1px rgba(79,107,255,.22) inset,0 14px 32px rgba(79,107,255,.16)}.academic-choice.active:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 999px 999px 0;background:var(--indigo-500)}.choice-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--indigo-100);color:var(--indigo-600)}.academic-choice.active .choice-icon{background:var(--indigo-500);color:#fff}.academic-choice strong,.academic-choice em{display:block}.academic-choice strong{font-size:14px;font-weight:900}.academic-choice em{font-style:normal;color:var(--text-400);font-size:11.5px;line-height:1.4;margin-top:5px}.academic-choice small{position:absolute;left:15px;bottom:12px;display:inline-flex;align-items:center;height:22px;border-radius:999px;background:#f2f4fb;color:var(--text-600);font-size:10.5px;font-weight:900;padding:0 9px}.academic-choice.active small{background:#e8fff5;color:var(--teal-700)}.choice-check{position:absolute;right:13px;top:13px;color:#c3c9d8}.academic-choice.active .choice-check{color:var(--teal-600)}.academic-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.academic-chip,.academic-day{border:1px solid var(--border);background:#fff;color:var(--text-600);border-radius:999px;padding:10px 12px;font-size:12px;font-weight:800;cursor:pointer;min-height:36px}.academic-chip.on,.academic-day.on{border-color:var(--indigo-500);background:var(--indigo-100);color:var(--indigo-600)}.academic-day{width:42px;padding:8px 0}.academic-review{border:1px dashed var(--border);border-radius:10px;padding:14px;text-align:left;background:#fff}@media (max-width:1100px){.academic-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:900px){.academic-topic-form{grid-template-columns:1fr 1fr}.academic-topic-form .btn{height:38px}}@media (max-width:640px){.academic-selected-head{align-items:flex-start;flex-direction:column}.academic-banner{align-items:flex-start;flex-direction:column}.academic-choice-grid,.academic-overview-grid{grid-template-columns:1fr}.academic-topic-form,.topic-edit-body{grid-template-columns:1fr}.topic-edit-body .field:last-child{grid-column:auto}.topic-edit-actions{padding:10px 16px 18px}.academic-tracker-row{grid-template-columns:1fr}.academic-modal{width:calc(100vw - 18px)}.academic-steps button{padding:8px 7px}.academic-steps button em{font-size:11px}}
+      .batch-metrics{grid-template-columns:repeat(3,1fr);margin-bottom:18px}.batch-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.batch-select-card{border:1px solid var(--border);background:#fff;border-radius:14px;padding:18px;text-align:left;box-shadow:0 1px 2px rgba(16,20,40,.05);cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}.batch-select-card:hover{transform:translateY(-2px);border-color:#b9c5ff;box-shadow:0 14px 30px rgba(79,107,255,.12)}.batch-select-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.batch-select-card h3{margin:0 0 6px;font-size:16px;color:#061633}.batch-select-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.batch-select-stats span{border:1px solid var(--border-soft);border-radius:9px;padding:9px 8px;color:var(--text-400);font-size:11px}.batch-select-stats b{display:block;color:#061633;font-size:15px}.calendar-connect-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 18px;margin-bottom:16px}.calendar-connect-card h3{margin:0 0 4px;font-size:15px;color:#061633}.calendar-connect-card .sub{font-size:12px;color:var(--text-400)}.calendar-connect-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.teacher-students-card .teacher-student-row{display:grid;grid-template-columns:minmax(0,1fr) 150px;align-items:center;gap:14px;min-height:78px;padding:12px 0}.teacher-student-row .who{min-width:0}.teacher-student-row .who>div{min-width:0}.teacher-student-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35}.teacher-student-row .mt{display:block;max-width:100%;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.teacher-student-row>.tag{box-sizing:border-box;width:150px;min-width:150px;max-width:150px;min-height:42px;justify-self:end;align-self:center;display:flex;align-items:center;justify-content:flex-start;text-align:left;white-space:nowrap;line-height:1.25;padding:8px 11px}@media(max-width:520px){.teacher-students-card .teacher-student-row{grid-template-columns:minmax(0,1fr) 145px;gap:8px}.teacher-student-row>.tag{box-sizing:border-box;width:145px;min-width:145px;max-width:145px;padding:7px 9px}}.teacher-analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}.teacher-analytics-card{min-width:0;border-radius:14px;overflow:hidden}.teacher-chart-body{min-height:250px;display:flex;align-items:center;justify-content:center}.teacher-attendance-chart{display:grid;grid-template-columns:minmax(170px,1fr) minmax(130px,.8fr);align-items:center;gap:12px;width:100%}.teacher-donut-wrap{position:relative;width:100%;min-width:0}.teacher-donut-wrap .recharts-sector{cursor:pointer}.teacher-pie-motion{width:100%;height:220px;transform-origin:50% 50%;animation:teacher-donut-spin 1.45s cubic-bezier(.22,.61,.36,1) both;will-change:transform}@keyframes teacher-donut-spin{0%{transform:rotate(-90deg) scale(.96);opacity:.85}100%{transform:rotate(270deg) scale(1);opacity:1}}.teacher-analytics-card .recharts-line-curve{stroke-dasharray:1200;stroke-dashoffset:1200;animation:teacher-line-draw 1.9s cubic-bezier(.22,.61,.36,1) both}@keyframes teacher-line-draw{to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){.teacher-pie-motion,.teacher-analytics-card .recharts-line-curve{animation:none;will-change:auto;stroke-dasharray:none;stroke-dashoffset:0}}.teacher-donut-total{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.teacher-donut-total strong{font-size:23px;color:#061633}.teacher-donut-total span{font-size:11px;color:var(--text-400)}.teacher-attendance-legend{display:grid;gap:12px}.teacher-attendance-legend>div,.teacher-attendance-legend>div>span{display:flex;align-items:center}.teacher-attendance-legend>div{justify-content:space-between;gap:10px;font-size:12px;color:var(--text-600)}.teacher-attendance-legend>div>span{gap:7px}.teacher-attendance-legend i{width:9px;height:9px;border-radius:50%}.teacher-attendance-legend b{color:#061633}.teacher-progress-card{grid-column:1/-1}.teacher-progress-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.teacher-progress-item{display:grid;gap:12px;border:1px solid var(--border-soft);border-radius:12px;padding:14px;background:#fff}.teacher-progress-item{width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}.teacher-progress-item:hover{border-color:#c8d1ff;box-shadow:0 8px 20px rgba(79,107,255,.1);transform:translateY(-1px)}.teacher-progress-title{align-items:center}.teacher-progress-title>div{display:grid;gap:4px;min-width:0}.teacher-progress-title svg{flex:0 0 16px;color:var(--indigo-500);transition:transform .16s ease}.teacher-progress-item:hover .teacher-progress-title svg{transform:translateX(3px)}.teacher-progress-metric-head{align-items:center}.teacher-progress-metric-head>div{display:grid;gap:3px}.teacher-progress-metric-head span{font-size:10.5px;font-weight:700;color:var(--text-400);text-transform:uppercase;letter-spacing:.03em}.teacher-progress-metric-head strong{font-size:12px;color:var(--text-700)}.teacher-progress-metric-head>b{font-size:11px;color:var(--indigo-600);background:var(--indigo-100);border-radius:999px;padding:4px 8px}.teacher-progress-title{display:flex;justify-content:space-between;gap:10px}.teacher-progress-title strong{font-size:12.5px;color:#061633}.teacher-progress-title span{font-size:11px;color:var(--text-400)}.teacher-progress-metric{display:grid;gap:6px}.teacher-progress-metric>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--text-600)}.teacher-progress-metric b{color:#061633}.teacher-progress-track{height:7px;border-radius:999px;background:#eef1f8;overflow:hidden}.teacher-progress-track i{display:block;height:100%;border-radius:inherit}.teacher-progress-track i.topics{background:#4f6bff}.teacher-progress-track i.practicals{background:#14b8a6}.teacher-chart-empty{width:100%;min-height:190px}@media(max-width:700px){.teacher-analytics-grid{grid-template-columns:1fr}.teacher-progress-card{grid-column:auto}.teacher-attendance-chart{grid-template-columns:1fr}.teacher-attendance-legend{grid-template-columns:repeat(2,minmax(0,1fr));max-width:360px;width:100%;margin:0 auto}.teacher-progress-list{grid-template-columns:1fr}}.teacher-dashboard-hero{min-height:104px;padding:20px 24px;border-radius:18px;margin-bottom:16px;isolation:isolate}.teacher-dashboard-hero .greeting-main-content,.teacher-dashboard-hero .greeting-side-actions{position:relative;z-index:2}.teacher-dashboard-hero .greeting-header-row{gap:16px}.teacher-dashboard-hero .greeting-icon-box{width:52px;height:52px;flex-basis:52px}.teacher-dashboard-hero .greeting-title-wrap{flex-wrap:wrap;row-gap:7px}.teacher-dashboard-hero .greeting-title-text{font-size:20px}.teacher-dashboard-hero .greeting-message-text{max-width:760px}.teacher-dashboard-hero .greeting-side-actions{gap:10px}.teacher-dashboard-hero .greeting-date-pill{padding:8px 14px}.teacher-dashboard-metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:18px}.teacher-dashboard-metrics .metric-card{min-height:122px;display:flex;flex-direction:column;padding:17px 18px;border-radius:14px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}.teacher-dashboard-metrics .metric-card:hover{transform:translateY(-2px);border-color:#d6dcf0;box-shadow:0 8px 20px rgba(16,20,40,.08)}.teacher-dashboard-metrics .m-label{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.teacher-dashboard-metrics .m-value{margin-top:9px}.teacher-dashboard-metrics .m-delta{margin-top:auto;padding-top:7px;line-height:1.3}.teacher-dashboard-metrics .metric-card{background:linear-gradient(145deg,#fff 0%,#fff 72%,#f8faff 100%);box-shadow:0 4px 14px rgba(20,35,80,.05)}.teacher-dashboard-metrics .metric-card::before{display:none}.teacher-dashboard-metrics .metric-card:nth-child(2)::before{background:#17a673}.teacher-dashboard-metrics .metric-card:nth-child(3)::before{background:#f5a524}.teacher-dashboard-metrics .metric-card:nth-child(4)::before{background:#8b5cf6}.teacher-dashboard-metrics .metric-card:nth-child(5)::before{background:#14b8a6}.teacher-dashboard-metrics .m-value{font-size:27px;letter-spacing:-.03em}.teacher-dashboard-metrics .m-label{font-size:11px;letter-spacing:.01em}.teacher-dashboard-metrics .m-delta{font-size:10.5px}@media(max-width:1100px){.teacher-dashboard-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:820px){.teacher-dashboard-hero{padding:16px 18px}.teacher-dashboard-hero .greeting-side-actions{flex-wrap:wrap;justify-content:flex-start}.teacher-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.teacher-dashboard-metrics{grid-template-columns:1fr}.teacher-dashboard-hero .greeting-title-text{font-size:18px}.teacher-dashboard-hero .greeting-date-pill,.teacher-dashboard-hero .greeting-action-btn{font-size:11px}}.teacher-batches-card{margin-bottom:16px}.teacher-batches-card .card-body{padding:16px 18px}.teacher-batch-grid{grid-template-columns:repeat(auto-fit,minmax(280px,340px));align-items:stretch}.teacher-batch-grid .batch-select-card{min-height:176px;display:flex;flex-direction:column}.teacher-batch-grid .batch-select-stats{margin-top:auto;padding-top:18px}.teacher-batch-grid>.teacher-preview-more{grid-column:1/-1;max-width:340px;justify-self:start}.teacher-action-grid{align-items:stretch;grid-template-columns:1.1fr 1fr}.teacher-action-grid>.card{min-height:0}.teacher-action-grid .empty-state{min-height:120px;display:grid;place-items:center}.teacher-action-grid .empty-state{min-height:120px;display:grid;place-items:center}.teacher-action-grid .card{align-self:stretch;height:100%;box-sizing:border-box}.teacher-action-grid .card-head{min-height:68px;justify-content:space-between}.teacher-section-count{flex:0 0 auto;white-space:nowrap}.teacher-no-classes{min-height:84px;display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 18px}.teacher-no-classes>span{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:var(--indigo-100);color:var(--indigo-600)}.teacher-no-classes strong{display:block;color:var(--text-700);font-size:12.5px}.teacher-no-classes p{margin:3px 0 0;color:var(--text-400);font-size:11px}.teacher-preview-more{width:100%;min-height:38px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--border-soft);border-radius:9px;background:#f8f9ff;color:var(--indigo-600);font-size:11.5px;font-weight:700;cursor:pointer}.teacher-preview-more:hover{background:var(--indigo-100);border-color:#cdd5ff}.teacher-batch-head{justify-content:space-between;flex-wrap:wrap}.teacher-batch-head-actions{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.teacher-student-section{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px}.teacher-student-list{grid-template-columns:1fr;gap:8px}.teacher-students-card .card-head{justify-content:space-between}.teacher-students-card .teacher-student-row{min-width:0;box-sizing:border-box;border:1px solid var(--border-soft);border-radius:12px;background:linear-gradient(135deg,#fff 0%,#fbfcff 100%);padding:12px 14px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}.teacher-students-card .teacher-student-row:hover{border-color:#cbd5ff;box-shadow:0 8px 20px rgba(60,83,180,.08);transform:translateY(-1px)}@media(max-width:820px){.teacher-action-grid{grid-template-columns:1fr}.teacher-student-list{grid-template-columns:1fr}.teacher-batch-head-actions{width:100%;margin-left:0;justify-content:flex-start}}.teacher-row-list .crow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;min-height:72px}.teacher-row-list .who{min-width:0}.teacher-row-list .who>div{min-width:0}.teacher-row-list .nm,.teacher-row-list .mt{overflow:hidden;text-overflow:ellipsis;display:block}.teacher-row-list .nm{line-height:1.35}.teacher-row-list .mt{white-space:nowrap}.teacher-update-tag{min-width:78px;max-width:96px;justify-content:center;text-align:center;white-space:normal;line-height:1.2;padding:8px 10px}.selected-batch-head{margin-bottom:16px}.batch-grid{grid-template-columns:1.2fr .9fr;gap:16px}.batch-grid-single{display:grid;grid-template-columns:1fr;gap:16px}.batch-card{border-radius:14px;overflow:hidden}.batch-card .card-head{min-height:64px}.batch-table,.batch-roster-table{min-width:100%}.batch-table thead th,.batch-roster-table thead th{height:38px;padding:10px 12px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px}.batch-table tbody td,.batch-roster-table tbody td{height:56px;padding:11px 12px;color:#333a56}.batch-table tbody tr:hover,.batch-roster-table tbody tr:hover{background:#f8f9fd}.batch-table .selected-row{background:#f8f9fd}.batch-table .cell-name{font-weight:700;color:#161b33}.batch-roster-table .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.batch-roster-table .cell-sub{font-size:11px;color:#99a1b3;margin-top:3px}
+      .academic-shell{display:grid;gap:16px}.academic-selected-head{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:15px 18px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.academic-selected-head h3{margin:0;font-size:17px;color:#061633}.academic-tabs{display:flex;gap:6px;width:max-content;max-width:100%;overflow-x:auto;background:#fff;border:1px solid var(--border);border-radius:10px;padding:4px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.academic-tab{border:0;background:transparent;color:var(--text-600);border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:700;white-space:nowrap}.academic-tab.active{background:var(--indigo-500);color:#fff;box-shadow:0 4px 12px rgba(79,107,255,.25)}.academic-tab:disabled{opacity:.38;cursor:not-allowed}.batch-switch{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}.batch-pill{flex:0 0 178px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:11px 14px;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,20,40,.04)}.batch-pill.selected{border-color:var(--indigo-500);box-shadow:0 0 0 1px var(--indigo-500) inset}.batch-pill span{display:block}.batch-pill .course{font-size:10.5px;color:var(--indigo-600);font-weight:800;text-transform:uppercase;letter-spacing:.04em}.batch-pill .nm{font-weight:800;color:#061633;font-size:13.5px;margin:3px 0}.batch-pill .meta{font-size:11px;color:var(--text-400)}.academic-card{border-radius:14px;overflow:hidden}.academic-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.academic-overview-grid .metric-card{min-height:118px;border-radius:12px;background:linear-gradient(145deg,#fff 0%,#fbfcff 100%);box-shadow:0 3px 12px rgba(20,35,80,.045)}.academic-selected-head{position:relative;overflow:hidden;background:linear-gradient(115deg,#fff 0%,#f7f8ff 58%,#eef2ff 100%);border-color:#dce3ff;padding:20px 22px;box-shadow:0 8px 24px rgba(55,75,150,.07)}.academic-selected-head:after{content:"";position:absolute;right:160px;top:-65px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(79,107,255,.09),transparent 70%);pointer-events:none}.academic-batch-identity{position:relative;z-index:1;min-width:0}.academic-batch-kicker{display:flex;align-items:center;gap:6px;margin-bottom:6px;color:#6474c7;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}.academic-selected-head h3{font-size:21px;letter-spacing:-.025em}.academic-batch-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:9px;color:#77829b;font-size:11.5px}.academic-batch-meta>.tag{padding:5px 10px}.academic-change-batch{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;background:var(--indigo-500);color:#fff;box-shadow:0 5px 14px rgba(79,107,255,.25)}.academic-change-batch:hover{background:var(--indigo-600);box-shadow:0 8px 18px rgba(79,107,255,.32)}.academic-overview-grid .academic-stat-card{position:relative;min-height:142px;box-sizing:border-box;padding:16px;border:1px solid #e7ebf5;border-radius:15px;background:linear-gradient(145deg,#fff 0%,#fff 60%,var(--stat-tint) 145%);box-shadow:0 5px 16px rgba(21,36,80,.045);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}.academic-overview-grid .academic-stat-card:hover{transform:translateY(-3px);border-color:var(--stat-color);box-shadow:0 12px 24px rgba(30,48,100,.1)}.academic-stat-card.students{--stat-color:#4f6bff;--stat-tint:#eef1ff}.academic-stat-card.timetable{--stat-color:#12a779;--stat-tint:#e8faf3}.academic-stat-card.topics{--stat-color:#e49a18;--stat-tint:#fff6e5}.academic-stat-card.practicals{--stat-color:#0fae9f;--stat-tint:#e6faf8}.academic-stat-card.nps{--stat-color:#8b5cf6;--stat-tint:#f3edff}.academic-stat-top{display:flex;align-items:center;gap:9px}.academic-stat-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:11px;background:var(--stat-tint);color:var(--stat-color)}.academic-stat-top .m-label{margin:0;color:#64708a;font-size:11px;font-weight:700}.academic-stat-card .m-value{margin-top:13px;color:#101c3a;font-size:28px;line-height:1;font-weight:800;letter-spacing:-.04em}.academic-stat-card .m-delta{margin-top:9px;color:#8490a8;font-size:10.5px;line-height:1.35}.class-list{padding:0 18px 4px}.class-list-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-soft)}.class-list-item:last-child{border-bottom:0}.class-list-item .badge+.badge{margin-left:6px}.class-list-meta{margin-left:8px;color:var(--text-600);font-size:12px}.class-faculty{color:var(--text-400);font-size:12px;font-weight:700;white-space:nowrap}.academic-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--indigo-100);border:1px solid #cfd7ff;border-radius:12px;padding:13px 16px;color:var(--indigo-600);font-weight:700}.academic-banner-copy{display:grid;gap:8px}.class-color-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.class-color-legend span{display:inline-flex;align-items:center;gap:6px;color:var(--text-600);font-size:11.5px;font-weight:800}.class-color-legend i{width:12px;height:12px;border-radius:4px;border:1px solid var(--indigo-500);background:var(--indigo-100);box-shadow:0 1px 2px rgba(16,20,40,.05)}.class-color-legend i.practical{border-color:#f2bd62;background:var(--amber-50)}.academic-banner-actions,.academic-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.academic-banner.academic-week-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 16px;border-radius:13px;background:#f3f5ff;border-color:#dbe2ff;box-shadow:0 3px 10px rgba(57,78,160,.04)}.academic-week-banner .academic-banner-copy{display:flex;align-items:center;gap:14px;min-width:0;flex:1;color:#344bbf;font-size:12.5px;font-weight:800}.academic-week-banner .class-color-legend{gap:6px;flex-wrap:nowrap}.academic-week-banner .class-color-legend span{height:25px;padding:0 8px;border:1px solid #e5eaf6;border-radius:8px;background:#fff;color:#52617c;font-size:10.5px;white-space:nowrap}.academic-week-banner .class-color-legend i{width:9px;height:9px;border-radius:3px;box-shadow:none}.academic-week-banner .academic-banner-actions{justify-content:flex-end;gap:9px;flex-wrap:nowrap}.academic-week-banner .academic-banner-actions .btn{height:38px;padding:0 13px;border-radius:10px;white-space:nowrap}.academic-week-banner .fbtn{height:38px;min-width:150px;border:1px solid #e0e5f0;border-radius:10px;padding:0 10px;color:#29344d}.academic-week-grid{border-radius:16px;box-shadow:0 6px 20px rgba(20,35,80,.045)}.academic-week-grid .table-wrap{padding:0}.academic-week-table{min-width:1020px;border-collapse:separate;border-spacing:0}.academic-week-table{table-layout:fixed;width:100%}.academic-week-table th:first-child,.academic-week-table td:first-child{width:16%}.academic-week-table th:not(:first-child),.academic-week-table td:not(:first-child){width:12%}.academic-week-table th:not(:first-child){text-align:center}.academic-week-table td{vertical-align:top}.academic-week-grid .roster-slot em.status-marked{padding:3px 7px;border-radius:999px;background:#e9f8f1;color:#13845f}.academic-week-grid .roster-slot em.status-pending{padding:3px 7px;border-radius:999px;background:#fff5e5;color:#a66a00}.academic-week-grid .roster-slot em.status-synced{padding:3px 7px;border-radius:999px;background:#edf2ff;color:#4b62db}.academic-week-grid .roster-slot{min-width:0;overflow:hidden}.academic-week-grid .roster-slot em.status-marked,.academic-week-grid .roster-slot em.status-pending,.academic-week-grid .roster-slot em.status-synced{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;height:20px;box-sizing:border-box;margin-top:5px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px;line-height:1}.academic-week-table th{height:42px;padding:11px 10px;background:#f8f9fc;color:#8b95aa;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border-bottom:1px solid #e8ecf4}.academic-week-table td{padding:10px 7px;background:#fff}.academic-week-table td:first-child{background:#fbfcff}.academic-week-grid .roster-lanes{grid-template-rows:none;grid-auto-rows:min-content;gap:7px}.academic-week-grid .roster-lane:empty{display:none}.academic-week-grid .roster-slot{min-height:84px;padding:10px 12px;border-color:#cbd5ff;border-radius:9px;background:#f3f5ff;box-shadow:none;cursor:pointer;transition:border-color .16s ease,background .16s ease}.academic-week-grid .roster-slot{width:calc(100% - 12px);margin:0 0 0 6px;box-sizing:border-box}.academic-week-grid .roster-slot:before{display:none}.academic-week-grid .roster-slot:hover:not(.preview){border-color:#8294ff;background:#fff}.academic-week-grid .roster-slot.practical{border-color:#f2d390;background:#fff8e9}.academic-week-grid .roster-slot.practical:before{display:none}.academic-week-grid .roster-slot em{width:max-content;max-width:100%;margin-top:4px;padding:0;border-radius:0;background:transparent;color:#78859c;font-size:10px;font-weight:600}.academic-week-grid .roster-slot em:not(:only-child){white-space:nowrap}.academic-week-grid .roster-slot.preview{opacity:.75;border-style:dashed;background:#fafbfe;box-shadow:none;cursor:default}.academic-week-grid .roster-slot.selected{border-color:#586fff;background:#fff;box-shadow:0 0 0 3px rgba(79,107,255,.13),0 9px 20px rgba(79,107,255,.12)}@media(max-width:980px){.academic-banner.academic-week-banner{align-items:flex-start;flex-direction:column}.academic-week-banner .academic-banner-copy{align-items:flex-start;flex-direction:column;gap:8px}.academic-week-banner .academic-banner-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}}@media(max-width:560px){.academic-week-banner .academic-banner-actions{width:100%}.academic-week-banner .academic-banner-actions .fbtn{flex:1;min-width:140px}}.academic-banner .fbtn{height:34px;background:#fff}.academic-log-shell{display:grid;gap:12px}.academic-log-head{display:flex;align-items:center;justify-content:space-between}.academic-log-head h3{margin:0;font-size:15px;color:#061633}.academic-log-head .sub{font-size:12px;color:var(--text-400);margin-top:3px}.academic-roster-table{min-width:920px;width:100%;border-collapse:collapse}.academic-roster-table th{height:38px;padding:10px 8px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px;text-align:left}.academic-roster-table td{vertical-align:top;min-width:112px;padding:8px;border-bottom:1px solid var(--border-soft);color:#333a56}.academic-roster-table td:first-child{min-width:150px}.academic-week-grid .academic-week-table th{padding:12px 10px}.academic-week-grid .academic-week-table td{min-width:0!important;padding:10px 0!important;border-bottom:0}.academic-week-grid .academic-week-table{border-collapse:separate!important;border-spacing:0!important}.academic-week-grid .academic-week-table{width:1204px!important;min-width:1204px!important;table-layout:fixed}.academic-week-grid .academic-week-table th:first-child,.academic-week-grid .academic-week-table td:first-child{position:sticky;left:0;z-index:2;background:#fbfcff}.academic-week-grid .academic-week-table th:first-child{z-index:4}.academic-week-grid .batch-week-label{max-width:160px;white-space:normal!important;overflow-wrap:anywhere;line-height:1.25}.academic-week-grid .roster-empty{min-height:104px;display:flex;align-items:center;justify-content:center;padding:8px;color:#98a1b3;font-size:11px;text-align:center}.academic-week-grid .academic-week-table td:first-child{width:16%;min-width:170px!important;padding:12px 14px!important;background:#fbfcff}@media(max-width:1100px){.academic-week-grid .academic-week-table{min-width:1204px}.academic-week-grid .academic-week-table th:first-child,.academic-week-grid .academic-week-table td:first-child{width:210px!important;min-width:210px!important}.academic-week-grid .academic-week-table th:not(:first-child),.academic-week-grid .academic-week-table td:not(:first-child){width:142px!important;min-width:142px!important}.academic-week-grid .academic-week-table td:first-child .cell-name{white-space:normal;line-height:1.25;overflow-wrap:anywhere}.academic-week-grid .academic-week-table th:first-child{position:sticky;left:0;z-index:3}.academic-week-grid .academic-week-table td:first-child{position:sticky;left:0;z-index:2}}.academic-week-grid .academic-week-table tbody tr{border-bottom:1px solid #e8ecf4}.roster-slot{display:block;width:100%;border:1px solid var(--indigo-500);background:var(--indigo-100);color:var(--text-700);border-radius:9px;padding:7px 8px;text-align:left;margin-bottom:5px;font-size:11px}.roster-slot.practical{border-color:#f2bd62;background:var(--amber-50)}.roster-slot.selected{box-shadow:0 0 0 2px rgba(79,107,255,.22)}.roster-slot.preview{border-style:dashed;opacity:.55;filter:saturate(.6);pointer-events:none}.roster-slot strong,.roster-slot span,.roster-slot em{display:block}.roster-slot strong{font-size:11.5px;color:#061633}.roster-slot.preview strong{color:var(--text-600)}.roster-slot span{color:var(--text-600);margin-top:2px}.roster-slot em{font-style:normal;color:var(--text-400);font-size:10.5px;margin-top:3px}.roster-empty{color:var(--text-400);font-size:12px}.academic-topic-form{display:grid;grid-template-columns:1fr 1.2fr auto;gap:12px;align-items:end;padding:16px 18px;border-top:1px solid var(--border-soft);background:#fbfcff}.academic-topic-form .field{margin:0}.academic-tracker-list{padding:6px 18px 14px}.academic-tracker-row{display:grid;grid-template-columns:minmax(0,1fr) 172px 78px;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-soft)}.academic-tracker-row:last-child{border-bottom:0}.tracker-select{height:36px;border:1px solid var(--border);border-radius:9px;background:#fff;padding:0 10px;color:#061633;font-size:12px;font-weight:800}.tracker-covered,.tracker-completed{background:var(--teal-50);border-color:#b8eee7;color:var(--teal-700)}.tracker-in-progress,.tracker-needs-repeat{background:var(--amber-50);border-color:#f5dfaf;color:var(--amber-700)}.tracker-not-started,.tracker-pending{background:#f8f9fd;color:var(--text-600)}.topic-edit-modal{width:600px;max-width:calc(100vw - 24px);overflow:hidden}.topic-edit-body{grid-template-columns:repeat(2,minmax(0,1fr));padding:20px 22px 10px}.topic-edit-body .field:last-child{grid-column:1 / 2}.topic-edit-actions{display:flex;justify-content:flex-end;gap:10px;padding:12px 22px 22px}.topic-edit-actions .btn{min-width:104px;justify-content:center}.practical-table{min-width:860px;width:100%;border-collapse:collapse}.practical-table th{height:38px;padding:10px 14px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px;text-align:left}.practical-table td{padding:12px 14px;border-bottom:1px solid var(--border-soft);vertical-align:middle}.compact-row-button{border:0;background:transparent;padding:0;text-align:left}.compact-row-button span span{display:block}.practical-note{width:100%;height:34px}.academic-modal{width:650px;max-width:calc(100vw - 24px);overflow:hidden;background:#f8f9fd}.academic-modal .modal-head{position:static;padding:18px 22px;background:#fff}.academic-modal .modal-body{padding:18px 22px 20px;background:#f8f9fd}.academic-modal .modal-foot{padding:16px 22px;background:#fff}.class-context{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 2px rgba(16,20,40,.04)}.class-context strong,.class-context em{display:block}.class-context strong{font-size:13.5px;color:#061633;font-weight:900}.class-context em{font-style:normal;color:var(--text-400);font-size:11.5px;margin-top:2px}.academic-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 20px}.academic-steps button{position:relative;display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 10px;text-align:left;color:var(--text-400);font-weight:800;cursor:default}.academic-steps button.done{cursor:pointer}.academic-steps button span{width:22px;height:22px;border-radius:999px;display:grid;place-items:center;background:#eef1f8;color:#6c7487;font-size:11px}.academic-steps button em{font-style:normal;font-size:12px}.academic-steps button.active{border-color:var(--indigo-500);color:var(--indigo-600);box-shadow:0 0 0 1px rgba(79,107,255,.15) inset}.academic-steps button.active span,.academic-steps button.done span{background:var(--indigo-500);color:#fff}.academic-steps button.done{color:#061633}.academic-modal .field{margin-bottom:18px}.academic-modal .field label{margin-bottom:9px}.academic-choice-section{display:grid;gap:20px}.mini-label{font-size:11px;font-weight:900;color:var(--text-400);text-transform:uppercase;letter-spacing:.04em;margin-bottom:9px}.academic-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.academic-choice{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:start;gap:12px;min-height:112px;border:1px solid var(--border);background:#fff;border-radius:14px;padding:15px 42px 36px 15px;text-align:left;color:#061633;box-shadow:0 2px 7px rgba(16,20,40,.04);cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease,background .18s ease}.academic-choice:hover{border-color:#bdc8ff;box-shadow:0 12px 28px rgba(79,107,255,.13);transform:translateY(-2px)}.academic-choice.active{border-color:var(--indigo-500);background:linear-gradient(180deg,#fff,#f4f6ff);box-shadow:0 0 0 1px rgba(79,107,255,.22) inset,0 14px 32px rgba(79,107,255,.16)}.academic-choice.active:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 999px 999px 0;background:var(--indigo-500)}.choice-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--indigo-100);color:var(--indigo-600)}.academic-choice.active .choice-icon{background:var(--indigo-500);color:#fff}.academic-choice strong,.academic-choice em{display:block}.academic-choice strong{font-size:14px;font-weight:900}.academic-choice em{font-style:normal;color:var(--text-400);font-size:11.5px;line-height:1.4;margin-top:5px}.academic-choice small{position:absolute;left:15px;bottom:12px;display:inline-flex;align-items:center;height:22px;border-radius:999px;background:#f2f4fb;color:var(--text-600);font-size:10.5px;font-weight:900;padding:0 9px}.academic-choice.active small{background:#e8fff5;color:var(--teal-700)}.choice-check{position:absolute;right:13px;top:13px;color:#c3c9d8}.academic-choice.active .choice-check{color:var(--teal-600)}.academic-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.academic-chip,.academic-day{border:1px solid var(--border);background:#fff;color:var(--text-600);border-radius:999px;padding:10px 12px;font-size:12px;font-weight:800;cursor:pointer;min-height:36px}.academic-chip.on,.academic-day.on{border-color:var(--indigo-500);background:var(--indigo-100);color:var(--indigo-600)}.academic-day{width:42px;padding:8px 0}.academic-review{border:1px dashed var(--border);border-radius:10px;padding:14px;text-align:left;background:#fff}@media (max-width:1100px){.academic-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:900px){.academic-topic-form{grid-template-columns:1fr 1fr}.academic-topic-form .btn{height:38px}}@media (max-width:640px){.academic-selected-head{align-items:flex-start;flex-direction:column}.academic-banner{align-items:flex-start;flex-direction:column}.academic-choice-grid,.academic-overview-grid{grid-template-columns:1fr}.academic-topic-form,.topic-edit-body{grid-template-columns:1fr}.topic-edit-body .field:last-child{grid-column:auto}.topic-edit-actions{padding:10px 16px 18px}.academic-tracker-row{grid-template-columns:1fr}.academic-modal{width:calc(100vw - 18px)}.academic-steps button{padding:8px 7px}.academic-steps button em{font-size:11px}}
       .students-filter-bar{gap:10px;margin-bottom:14px}.students-filter-bar .fbtn{height:34px;width:220px}.students-filter-bar .filter-spacer{flex:1}.students-card{border-radius:14px;overflow:hidden}.students-table-body{padding:0}.students-table-wrap{overflow-x:auto}.students-table{min-width:1080px}.students-table thead th{height:38px;padding:10px 12px;background:#fafbfd;color:#99a1b3;font-size:10.5px;letter-spacing:.4px}.students-table tbody td{height:58px;padding:10px 12px;color:#333a56}.students-table tbody tr:hover{background:#f8f9fd}.students-table .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.students-table .cell-sub{font-size:11px;color:#99a1b3;margin-top:3px}.student-mini-select{height:29px;max-width:150px;border:1px solid var(--border);border-radius:7px;background:#fff;padding:5px 8px;font-size:11.5px;color:var(--text-700)}.progress-track{width:70px;height:6px;background:var(--border-soft);border-radius:10px;overflow:hidden;display:inline-block;vertical-align:middle}.progress-fill{height:100%;background:var(--green-500);border-radius:10px;display:block}.students-table .btn-soft{background:var(--indigo-100);color:var(--indigo-600);box-shadow:none}.students-table .empty-state h4{margin:0 0 4px;color:var(--text-600);font-size:13px}.students-table .empty-state p{margin:0;font-size:12px;color:var(--text-400)}
       .alumni-panel{display:grid;gap:16px}.alumni-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.alumni-filter-bar{margin-bottom:0}.alumni-filter-bar .fbtn{height:36px;width:240px}.alumni-filter-bar .filter-spacer{flex:1}.alumni-card{border-radius:14px;overflow:hidden}.alumni-table{min-width:1120px;table-layout:fixed}.alumni-table th:nth-child(1){width:220px}.alumni-table th:nth-child(2){width:140px}.alumni-table th:nth-child(3){width:210px}.alumni-table th:nth-child(4){width:190px}.alumni-table th:nth-child(5){width:230px}.alumni-table th:nth-child(6){width:130px}.alumni-table th:nth-child(7){width:130px}.alumni-table th:nth-child(8){width:86px}.alumni-table tbody td{vertical-align:middle}.alumni-modal{width:760px;max-width:calc(100vw - 24px);overflow:hidden}.alumni-form{padding:20px 22px 12px;max-height:70vh;overflow:auto}.alumni-form textarea{min-height:74px}.alumni-check label{display:flex!important;align-items:center;gap:8px;height:40px;border:1px solid var(--border);border-radius:9px;background:#fff;padding:0 12px}.alumni-check input{width:auto!important}.alumni-modal .modal-foot{padding:14px 22px 20px}@media(max-width:900px){.alumni-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.alumni-filter-bar .fbtn{width:100%}.alumni-filter-bar .btn{width:100%;justify-content:center}}@media(max-width:620px){.alumni-metrics{grid-template-columns:1fr}.alumni-form{grid-template-columns:1fr;max-height:72vh}.alumni-modal .modal-foot{display:grid;grid-template-columns:1fr 1fr;gap:10px}.alumni-modal .modal-foot .btn{justify-content:center}}
       .badge-teal{background:var(--teal-50);color:var(--teal-700)}.attendance-filter-bar{gap:10px;margin-bottom:14px}.attendance-filter-bar .fbtn{height:34px}.attendance-filter-bar .filter-spacer{flex:1}.attendance-card{border-radius:14px;overflow:hidden}.attendance-card .card-body{padding:16px 18px}.att-grid{display:flex;flex-direction:column;gap:8px}.att-row{display:grid;grid-template-columns:32px minmax(180px,1.6fr) repeat(4,64px) minmax(160px,1fr);align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border-soft);border-radius:9px}.att-head{border:none;padding:0 12px 6px;color:var(--text-400);font-size:10.5px;font-weight:700;text-transform:uppercase}.att-head>div:nth-child(n+3):nth-child(-n+6){text-align:center}.att-status-btn{height:30px;border:1px solid var(--border);background:#fff;border-radius:8px;color:var(--text-600);font-size:11.5px;font-weight:700}.att-status-btn.sel-present{background:var(--teal-50);border-color:#b8eee7;color:var(--teal-700)}.att-status-btn.sel-absent{background:var(--red-50);border-color:#f6cccc;color:var(--red-700)}.att-status-btn.sel-late{background:var(--amber-50);border-color:#f5dfaf;color:var(--amber-700)}.att-status-btn.sel-leave{background:var(--purple-50);border-color:#ded2fb;color:var(--purple-700)}.att-note{width:100%;height:32px;font-size:11.5px;padding:6px 8px}.attendance-card .cell-name{font-size:12.5px;font-weight:700;color:#161b33}.attendance-card .cell-sub{font-size:11px;color:#99a1b3}

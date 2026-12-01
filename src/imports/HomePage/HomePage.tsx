@@ -9,20 +9,9 @@ import { ImedLogo } from "./ImedLogo";
 import imgImage1740 from "./image1740.webp";
 import imgImage1736 from "./image1736.webp";
 import imgImage1744 from "./image1744.png";
-import imgImage1728 from "./image1728.webp";
-import imgImage1729 from "./image1729.webp";
 import imgDownload12 from "./download12.png";
-import imgImage1730 from "./image1730.png";
 import imgAlphonsaLogo768X2001 from "./alphonsa-logo768-x2001.png";
 import imgMedideskLogo from "./medidesk-logo.svg";
-import imgImage1732 from "./image1732.png";
-import imgKmcims1 from "./kmcims1.png";
-import imgDownload22 from "./download22.png";
-import imgDmhLogo1 from "./dmh-logo1.png";
-import imgLogo11 from "./logo11.png";
-import imgLeoHospitalLogo1 from "./leo-hospital-logo1.png";
-import imgMedia19Df1Ed29F463Db903203C85909Eb6B672B0639981 from "./media19-df1-ed29-f463-db903203-c85909-eb6-b672-b0639981.png";
-import imgAfba89EcFf22455EBad85E19B591A00517581886908541 from "./afba89-ec-ff22455-ebad85-e19-b591-a00517581886908541.png";
 import imgCkBirlaHospital from "./CK_Birla_Hospital_for_Women_Transparent_logo 2.png";
 import imgDownload1 from "./download 1.png";
 import imgDownload11 from "./download (1) 1.png";
@@ -756,30 +745,15 @@ function Container() {
 
 function Frame151() {
   return (
-    <div className="trusted-group content-stretch flex items-center relative shrink-0">
-      <div className="h-[41px] relative shrink-0 w-[101px]" data-name="image 1728">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgImage1728} />
-      </div>
-      <div className="h-[37px] relative shrink-0 w-[113px]" data-name="image 1729">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgImage1729} />
-      </div>
+    <div className="trusted-group trusted-group-first content-stretch flex items-center relative shrink-0">
       <div className="h-[30px] relative shrink-0 w-[99px]" data-name="download (1) 2">
         <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgDownload12} />
-      </div>
-      <div className="h-[33px] relative shrink-0 w-[78px]" data-name="image 1730">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgImage1730} />
       </div>
       <div className="h-[33px] relative shrink-0 w-[126px]" data-name="alphonsa-logo-768x200 1">
         <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgAlphonsaLogo768X2001} />
       </div>
       <div className="h-[36px] relative shrink-0 w-[124px]" data-name="ck-birla-hospital">
         <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgCkBirlaHospital} />
-      </div>
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload1} />
-      </div>
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1-1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload11} />
       </div>
       <div className="h-[26px] relative shrink-0 w-[159px]" data-name="medidesk-logo">
         <img loading="lazy" decoding="async" alt="Medidesk" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgMedideskLogo} />
@@ -796,6 +770,7 @@ function Frame56() {
         <div className="trusted-track trusted-row-rtl">
           <Frame151 />
           <Frame151 />
+          <Frame151 />
         </div>
       </div>
     </div>
@@ -804,34 +779,12 @@ function Frame56() {
 
 function Frame152() {
   return (
-    <div className="trusted-group content-stretch flex items-center relative shrink-0">
-      <div className="h-[27px] relative shrink-0 w-[114px]" data-name="image 1732">
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <img loading="lazy" decoding="async" alt="" className="absolute h-[115.03%] left-0 max-w-none top-[-0.11%] w-[120.18%]" src={imgImage1732} />
-        </div>
+    <div className="trusted-group trusted-group-second content-stretch flex items-center relative shrink-0">
+      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1">
+        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload1} />
       </div>
-      <div className="h-[41px] relative shrink-0 w-[166px]" data-name="KMCIMS 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgKmcims1} />
-      </div>
-      <div className="h-[41px] relative shrink-0 w-[80px]" data-name="download (2) 2">
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <img loading="lazy" decoding="async" alt="" className="absolute h-[242.5%] left-[-32.91%] max-w-none top-[-70%] w-[163.92%]" src={imgDownload22} />
-        </div>
-      </div>
-      <div className="h-[31px] relative shrink-0 w-[89px]" data-name="dmh-logo 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgDmhLogo1} />
-      </div>
-      <div className="h-[19px] relative shrink-0 w-[78px]" data-name="logo (1) 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgLogo11} />
-      </div>
-      <div className="h-[41px] relative shrink-0 w-[78px]" data-name="leo-hospital-logo 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgLeoHospitalLogo1} />
-      </div>
-      <div className="h-[43px] relative shrink-0 w-[71px]" data-name="media_19df1ed29f463db903203c85909eb6b672b063998 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgMedia19Df1Ed29F463Db903203C85909Eb6B672B0639981} />
-      </div>
-      <div className="h-[31px] relative shrink-0 w-[90px]" data-name="afba89ec-ff22-455e-bad8-5e19b591a005-1758188690854 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgAfba89EcFf22455EBad85E19B591A00517581886908541} />
+      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1-1">
+        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload11} />
       </div>
       <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-2">
         <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload2} />
@@ -848,6 +801,7 @@ function Frame57() {
     <div className="content-stretch flex gap-[42px] items-center justify-center relative shrink-0 w-[1302px]">
       <div className="trusted-mask h-[48px] w-[1160px]">
         <div className="trusted-track trusted-row-ltr">
+          <Frame152 />
           <Frame152 />
           <Frame152 />
         </div>
@@ -6266,25 +6220,14 @@ function MobileStatsSection() {
 
 function MobileTrustedPartners() {
   const row1 = [
-    imgImage1728,
-    imgImage1729,
     imgDownload12,
-    imgImage1730,
     imgAlphonsaLogo768X2001,
     imgCkBirlaHospital,
-    imgDownload1,
-    imgDownload11,
     imgMedideskLogo,
   ];
   const row2 = [
-    imgImage1732,
-    imgKmcims1,
-    imgDownload22,
-    imgDmhLogo1,
-    imgLogo11,
-    imgLeoHospitalLogo1,
-    imgMedia19Df1Ed29F463Db903203C85909Eb6B672B0639981,
-    imgAfba89EcFf22455EBad85E19B591A00517581886908541,
+    imgDownload1,
+    imgDownload11,
     imgDownload2,
     imgDownload21,
   ];
@@ -6295,7 +6238,7 @@ function MobileTrustedPartners() {
       </p>
       <div className="mob-trusted-mask mb-3">
         <div className="mob-trusted-track mob-trusted-row-rtl">
-          {[row1, row1].map((row, gi) => (
+          {[row1, row1, row1].map((row, gi) => (
             <div key={gi} className="mob-trusted-group">
               {row.map((src, i) => (
                 <div key={i} className="h-[28px] w-auto flex-shrink-0">
@@ -6314,7 +6257,7 @@ function MobileTrustedPartners() {
       </div>
       <div className="mob-trusted-mask">
         <div className="mob-trusted-track mob-trusted-row-ltr">
-          {[row2, row2].map((row, gi) => (
+          {[row2, row2, row2].map((row, gi) => (
             <div key={gi} className="mob-trusted-group">
               {row.map((src, i) => (
                 <div key={i} className="h-[28px] w-auto flex-shrink-0">
@@ -7773,14 +7716,23 @@ export default function HomePage({ onOpenCareers }: { onOpenCareers: () => void 
           display: flex;
           width: max-content;
           align-items: center;
-          gap: 50px;
+          gap: 0;
           will-change: transform;
           transform: translate3d(0,0,0);
         }
         .trusted-group {
           display: flex;
           align-items: center;
-          gap: 50px;
+          box-sizing: border-box;
+          flex-shrink: 0;
+          gap: 40px;
+          padding-right: 40px;
+        }
+        .trusted-group-first {
+          width: max-content;
+        }
+        .trusted-group-second {
+          width: max-content;
         }
         .trusted-track > div > div {
           filter: grayscale(1);
@@ -7791,14 +7743,11 @@ export default function HomePage({ onOpenCareers }: { onOpenCareers: () => void 
           filter: grayscale(0);
           opacity: 1;
         }
-        .trusted-mask:hover .trusted-track {
-          animation-play-state: paused;
-        }
         .trusted-row-rtl {
-          animation: trustedPartnersRTL 16s linear infinite;
+          animation: trustedPartnersRTL 7s linear infinite;
         }
         .trusted-row-ltr {
-          animation: trustedPartnersLTR 18s linear infinite;
+          animation: trustedPartnersLTR 7s linear infinite;
         }
         .no-scrollbar {
           -ms-overflow-style: none;
@@ -7809,10 +7758,10 @@ export default function HomePage({ onOpenCareers }: { onOpenCareers: () => void 
         }
         @keyframes trustedPartnersRTL {
           0% { transform: translate3d(0,0,0); }
-          100% { transform: translate3d(-50%,0,0); }
+          100% { transform: translate3d(-33.333333%,0,0); }
         }
         @keyframes trustedPartnersLTR {
-          0% { transform: translate3d(-50%,0,0); }
+          0% { transform: translate3d(-33.333333%,0,0); }
           100% { transform: translate3d(0,0,0); }
         }
       `}</style>

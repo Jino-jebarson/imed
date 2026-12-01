@@ -513,6 +513,9 @@ const classScheduleSchema = new mongoose.Schema({
   endDate: { type: Date },
   note: { type: String, default: "" },
   active: { type: Boolean, default: true },
+  deactivatedAt: { type: Date },
+  deactivatedBy: { type: String, default: "" },
+  deactivationReason: { type: String, default: "" },
   createdBy: { type: String, default: "" },
 }, { timestamps: true });
 
@@ -532,6 +535,15 @@ const classSessionSchema = new mongoose.Schema({
   studentCount: { type: Number, default: 0 },
   attendanceMarked: { type: Boolean, default: false },
   googleCalendarEventId: { type: String, default: "" },
+  cancelledAt: { type: Date },
+  cancelledBy: { type: String, default: "" },
+  cancellationReason: { type: String, default: "" },
+  calendarCancellationWarning: { type: String, default: "" },
+  restoredAt: { type: Date },
+  restoredBy: { type: String, default: "" },
+  restorationReason: { type: String, default: "" },
+  calendarRestorationWarning: { type: String, default: "" },
+  classActionHistory: [{ action: { type: String, enum: ["deleted", "restored"] }, reason: { type: String, default: "" }, by: { type: String, default: "" }, at: { type: Date, default: Date.now } }],
   note: { type: String, default: "" },
   createdBy: { type: String, default: "" },
 }, { timestamps: true });
@@ -1155,11 +1167,20 @@ function canUseAttendance(user) {
 
 async function teacherAcademicBatchScope(user) {
   if (!isTeacherAccount(user)) return null;
+  let tenantFilter = {};
+  if (user.franchiseId) {
+    const centre = await Centre.findById(user.franchiseId).select("name").lean();
+    tenantFilter = centre?.name
+      ? { $or: [{ franchiseId: user.franchiseId }, { centre: { $regex: new RegExp(`^${escapeRegex(centre.name)}$`, "i") } }] }
+      : { franchiseId: user.franchiseId };
+  } else if (isFranchiseUser(user)) {
+    return { batchNames: [], batchIds: [] };
+  }
   const [studentRows, scheduleRows] = await Promise.all([
-    Student.find({ teacher: user.name, batch: { $nin: ["", null] } }).select("batch").lean(),
-    ClassSchedule.find({ active: true, faculty: user.name }).select("batchId batchName").lean(),
+    Student.find({ $and: [{ teacher: user.name, batch: { $nin: ["", null] } }, tenantFilter] }).select("batch").lean(),
+    ClassSchedule.find({ $and: [{ active: true, faculty: user.name }, tenantFilter] }).select("batchId batchName").lean(),
   ]);
-  const assignedBatchRows = await Batch.find({ active: true, assignedFaculty: user.name }).select("_id name").lean();
+  const assignedBatchRows = await Batch.find({ $and: [{ active: true, assignedFaculty: user.name }, tenantFilter] }).select("_id name").lean();
   const batchNames = [...new Set([...studentRows.map((row) => row.batch).filter(Boolean), ...scheduleRows.map((row) => row.batchName).filter(Boolean), ...assignedBatchRows.map((row) => row.name).filter(Boolean)])];
   const batchIds = [...new Set(scheduleRows.map((row) => String(row.batchId || "")).filter((id) => mongoose.isValidObjectId(id)))].map((id) => new mongoose.Types.ObjectId(id));
   assignedBatchRows.forEach((row) => batchIds.push(row._id));
@@ -1174,6 +1195,12 @@ async function teacherCanAccessBatch(user, batch) {
 
 function escapeRegex(value = "") {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function addAndCondition(filter, condition) {
+  const existingOr = filter.$or;
+  delete filter.$or;
+  filter.$and = [...(filter.$and || []), ...(existingOr ? [{ $or: existingOr }] : []), condition];
 }
 
 async function maxStudentNumberSuffix(field, prefix) {
@@ -1436,6 +1463,17 @@ function attendanceDate(value = "") {
   if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
   const [year, month, day] = parts;
   return new Date(Date.UTC(year, month - 1, day));
+}
+
+function academyTodayDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: googleCalendarTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return attendanceDate(`${values.year}-${values.month}-${values.day}`);
 }
 
 function weekRangeFromDate(value = "") {
@@ -1714,16 +1752,8 @@ app.get("/api/student/me", requireStudentAuth, async (req, res) => {
   const batchFilter = batch ? { $or: [{ batchId: batch._id }, { batchName: batch.name }] } : { batchName: student.batch || "" };
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const classVisibleFrom = new Date(today);
-  [student.lmsAccessGeneratedAt, student.admissionFinalizedAt, student.batchCommenceDate].forEach((value) => {
-    if (!value) return;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return;
-    date.setHours(0, 0, 0, 0);
-    if (date > classVisibleFrom) classVisibleFrom.setTime(date.getTime());
-  });
   const [sessions, attendance, topics, practicals, studyNotes, internship, logbookEntries, npsResponses] = await Promise.all([
-    student.batch ? ClassSession.find({ ...(batch ? batchFilter : { batchName: student.batch }), date: { $gte: classVisibleFrom } }).sort({ date: 1, startTime: 1 }).limit(90).lean() : [],
+    student.batch ? ClassSession.find({ ...(batch ? batchFilter : { batchName: student.batch }), cancelledAt: { $exists: false }, date: { $gte: today } }).sort({ date: 1, startTime: 1 }).limit(90).lean() : [],
     Attendance.find({ studentId: student._id }).sort({ date: -1 }).limit(180).lean(),
     batch ? TopicProgress.find(batchFilter).sort({ module: 1, topic: 1 }).lean() : [],
     batch ? PracticalRecord.find({ ...batchFilter, studentId: student._id }).sort({ module: 1, practicalName: 1 }).lean() : [],
@@ -3339,6 +3369,53 @@ app.get("/api/admin/attendance/summary", requireAuth, async (req, res) => {
   res.json({ ok: true, data: summaries.map((item) => ({ ...item, studentId: item._id })), meta: paginationMeta(total, page, limit) });
 });
 
+app.get("/api/admin/teacher-dashboard/analytics", requireAuth, async (req, res) => {
+  if (!isTeacherAccount(req.user)) return sendError(res, 403, "Teacher dashboard analytics are restricted to teachers");
+  const days = Math.min(90, Math.max(7, Number.parseInt(String(req.query.days || "30"), 10) || 30));
+  const scope = await teacherAcademicBatchScope(req.user);
+  if (!scope.batchNames.length) {
+    const daily = [];
+    const end = academyTodayDate();
+    const start = new Date(end);
+    start.setUTCDate(start.getUTCDate() - (days - 1));
+    const statuses = ["Present", "Absent", "Late", "Leave"];
+    for (let offset = 0; offset < days; offset += 1) {
+      const date = new Date(start);
+      date.setUTCDate(start.getUTCDate() + offset);
+      daily.push({ date: date.toISOString().slice(0, 10), Present: 0, Absent: 0, Late: 0, Leave: 0 });
+    }
+    return res.json({ ok: true, data: { from: daily[0]?.date || "", to: daily[daily.length - 1]?.date || "", totals: Object.fromEntries(statuses.map((status) => [status, 0])), daily } });
+  }
+  const end = academyTodayDate();
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  const tenantFilter = await scopedDataFilter(req, {});
+  const grouped = await Attendance.aggregate([
+    { $match: { $and: [tenantFilter, { teacher: req.user.name, batch: { $in: scope.batchNames }, date: { $gte: start, $lt: new Date(end.getTime() + 24 * 60 * 60 * 1000) } }] } },
+    { $group: { _id: { date: { $dateToString: { format: "%Y-%m-%d", date: "$date" } }, status: "$status" }, count: { $sum: 1 } } },
+  ]);
+  const statuses = ["Present", "Absent", "Late", "Leave"];
+  const totals = Object.fromEntries(statuses.map((status) => [status, 0]));
+  const byDate = new Map();
+  for (const row of grouped) {
+    const day = row._id.date;
+    const status = row._id.status;
+    const count = Number(row.count || 0);
+    if (!byDate.has(day)) byDate.set(day, Object.fromEntries(statuses.map((item) => [item, 0])));
+    if (Object.hasOwn(totals, status)) {
+      totals[status] += count;
+      byDate.get(day)[status] += count;
+    }
+  }
+  const daily = [];
+  for (let offset = 0; offset < days; offset += 1) {
+    const date = new Date(start);
+    date.setUTCDate(start.getUTCDate() + offset);
+    const key = date.toISOString().slice(0, 10);
+    daily.push({ date: key, ...(byDate.get(key) || Object.fromEntries(statuses.map((status) => [status, 0]))) });
+  }
+  res.json({ ok: true, data: { from: daily[0]?.date || "", to: daily[daily.length - 1]?.date || "", totals, daily } });
+});
 app.get("/api/nps/dashboard", requireAuth, async (req, res) => {
   if (!(canManageNps(req.user) || isTeacherAccount(req.user))) return sendError(res, 403, "NPS dashboard is restricted");
   const filter = { active: true, ...(await npsScopedFilter(req, req.query)) };
@@ -6127,9 +6204,42 @@ app.delete("/api/admin/batches/:id", requireAuth, requireFranchiseManager, async
   res.json({ ok: true, data: batch });
 });
 
+app.get("/api/admin/teacher-class-admin", requireAuth, async (req, res) => {
+  if (!isTeacherAccount(req.user)) return sendError(res, 403, "Administrator contact lookup is restricted to teachers");
+  const userFranchiseId = req.user.franchiseId;
+  const findAdmin = async (role, franchiseId) => franchiseId
+    ? AdminUser.findOne({ role, franchiseId }).select("name email role franchiseId").sort({ name: 1 }).lean()
+    : null;
+  let admin = null;
+
+  if (req.user.role === "franchise_teacher") {
+    for (const role of ["franchise_superadmin", "franchise_admin_counsellor"]) {
+      admin = await findAdmin(role, userFranchiseId);
+      if (admin) break;
+    }
+  } else {
+    for (const role of ["admin", "branch_admin_counsellor"]) {
+      admin = await findAdmin(role, userFranchiseId);
+      if (admin) break;
+    }
+    if (!admin && userFranchiseId) {
+      const branch = await Centre.findById(userFranchiseId).select("parentCentreId").lean();
+      admin = await findAdmin("center_admin", branch?.parentCentreId || userFranchiseId);
+    }
+  }
+
+  if (!admin) admin = await AdminUser.findOne({ role: "superadmin" }).select("name email role franchiseId").sort({ name: 1 }).lean();
+  res.json({
+    ok: true,
+    data: admin ? { name: admin.name, username: admin.email, role: admin.role } : null,
+  });
+});
+
 app.get("/api/admin/class-schedules", requireAuth, async (req, res) => {
   if (!canUseAttendance(req.user)) return sendError(res, 403, "Classes are restricted to academic staff");
-  const filter = { active: true, ...(await scopedDataFilter(req, req.query)) };
+  const canViewInactive = isHeadAdmin(req.user) || isFranchiseSuperAdmin(req.user);
+  const includeInactive = canViewInactive && String(req.query.includeInactive || "") === "true";
+  const filter = { ...(includeInactive ? {} : { active: true }), ...(await scopedDataFilter(req, req.query)) };
   if (req.query.batchId && mongoose.isValidObjectId(String(req.query.batchId))) filter.batchId = new mongoose.Types.ObjectId(String(req.query.batchId));
   if (isTeacherAccount(req.user)) {
     const scope = await teacherAcademicBatchScope(req.user);
@@ -6138,10 +6248,18 @@ app.get("/api/admin/class-schedules", requireAuth, async (req, res) => {
       const allowedBatch = scope.batchIds.some((id) => String(id) === String(filter.batchId));
       if (!allowedBatch) return res.json({ ok: true, data: [] });
     } else {
-      filter.$or = [{ faculty: req.user.name }, { batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }];
+      addAndCondition(filter, { $or: [{ faculty: req.user.name }, { batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }] });
     }
   }
-  const schedules = await ClassSchedule.find(filter).sort({ batchName: 1, faculty: 1, startTime: 1 }).lean();
+  let schedules = await ClassSchedule.find(filter).sort({ batchName: 1, faculty: 1, startTime: 1 }).lean();
+  if (includeInactive && schedules.length) {
+    const counts = await ClassSession.aggregate([
+      { $match: { scheduleId: { $in: schedules.map((schedule) => schedule._id) }, date: { $gte: academyTodayDate() }, cancelledAt: { $exists: false } } },
+      { $group: { _id: "$scheduleId", count: { $sum: 1 } } },
+    ]);
+    const countBySchedule = new Map(counts.map((row) => [String(row._id), row.count]));
+    schedules = schedules.map((schedule) => ({ ...schedule, upcomingGeneratedSessions: countBySchedule.get(String(schedule._id)) || 0 }));
+  }
   res.json({ ok: true, data: schedules });
 });
 
@@ -6190,6 +6308,33 @@ app.post("/api/admin/class-schedules", requireAuth, async (req, res) => {
   res.status(201).json({ ok: true, data: schedule });
 });
 
+app.post("/api/admin/class-schedules/:id/deactivate", requireAuth, requireFranchiseManager, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class schedule");
+  const schedule = await ClassSchedule.findById(req.params.id).lean();
+  if (!schedule) return sendError(res, 404, "Class schedule not found");
+  if (!(await canAccessRecord(req, schedule))) return sendError(res, 403, "You can access only permitted records");
+  if (!schedule.active) return sendError(res, 409, "This class schedule is already inactive");
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5) return sendError(res, 400, "Enter a reason with at least 5 characters");
+  if (reason.length > 500) return sendError(res, 400, "Reason must be 500 characters or fewer");
+  const upcomingGeneratedSessions = await ClassSession.countDocuments({
+    scheduleId: schedule._id,
+    date: { $gte: academyTodayDate() },
+    cancelledAt: { $exists: false },
+  });
+  const updated = await ClassSchedule.findOneAndUpdate(
+    { _id: schedule._id, active: true },
+    { $set: { active: false, deactivatedAt: new Date(), deactivatedBy: req.user.name || req.user.email || "Admin", deactivationReason: reason } },
+    { new: true },
+  ).lean();
+  if (!updated) return sendError(res, 409, "This class schedule was already changed");
+  res.json({
+    ok: true,
+    data: { ...updated, upcomingGeneratedSessions },
+    message: `Recurring schedule deactivated. ${upcomingGeneratedSessions} already-generated future class(es) remain scheduled; cancel them individually if needed.`,
+  });
+});
+
 app.get("/api/admin/class-sessions", requireAuth, async (req, res) => {
   if (!canUseAttendance(req.user)) return sendError(res, 403, "Classes are restricted to academic staff");
   const filter = { ...(await scopedDataFilter(req, req.query)), ...attendanceRangeFilter(req.query) };
@@ -6199,18 +6344,24 @@ app.get("/api/admin/class-sessions", requireAuth, async (req, res) => {
   }
   if (req.query.batchId && mongoose.isValidObjectId(String(req.query.batchId))) filter.batchId = new mongoose.Types.ObjectId(String(req.query.batchId));
   if (req.query.nature) filter.nature = String(req.query.nature);
+  const canViewCancelled = (isHeadAdmin(req.user) || isFranchiseSuperAdmin(req.user)) && String(req.query.includeCancelled || "") === "true";
+  const includeCancelledSlots = isTeacherAccount(req.user) && String(req.query.includeCancelledSlots || "") === "true";
+  if (!canViewCancelled) filter.cancelledAt = { $exists: false };
   if (isTeacherAccount(req.user)) {
     const scope = await teacherAcademicBatchScope(req.user);
-    if (!scope.batchIds.length && !scope.batchNames.length) return res.json({ ok: true, data: [] });
+    if (!scope.batchIds.length && !scope.batchNames.length) return res.json({ ok: true, data: [], cancelledSlots: [] });
     if (filter.batchId) {
       const allowedBatch = scope.batchIds.some((id) => String(id) === String(filter.batchId));
       if (!allowedBatch) return res.json({ ok: true, data: [] });
     } else {
-      filter.$or = [{ faculty: req.user.name }, { batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }];
+      addAndCondition(filter, { $or: [{ faculty: req.user.name }, { batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }] });
     }
   }
   const sessions = await ClassSession.find(filter).sort({ date: 1, startTime: 1, batchName: 1 }).lean();
-  res.json({ ok: true, data: sessions });
+  const cancelledSlots = includeCancelledSlots
+    ? await ClassSession.find({ ...filter, cancelledAt: { $exists: true } }).select("_id scheduleId batchId batchName nature date startTime endTime").lean()
+    : [];
+  res.json({ ok: true, data: sessions, cancelledSlots });
 });
 
 app.post("/api/admin/class-sessions/generate-week", requireAuth, async (req, res) => {
@@ -6226,7 +6377,7 @@ app.post("/api/admin/class-sessions/generate-week", requireAuth, async (req, res
       const allowedBatch = teacherScope.batchIds.some((id) => String(id) === String(filter.batchId));
       if (!allowedBatch) return res.json({ ok: true, data: [], message: "0 classes created for the week" });
     } else {
-      filter.$or = [{ faculty: req.user.name }, { batchId: { $in: teacherScope.batchIds } }, { batchName: { $in: teacherScope.batchNames } }];
+      addAndCondition(filter, { $or: [{ faculty: req.user.name }, { batchId: { $in: teacherScope.batchIds } }, { batchName: { $in: teacherScope.batchNames } }] });
     }
   }
   const schedules = await ClassSchedule.find(filter).lean();
@@ -6268,7 +6419,7 @@ app.post("/api/admin/class-sessions/generate-week", requireAuth, async (req, res
   const sessionFilter = { ...(await scopedDataFilter(req, req.body || {})), date: { $gte: week.start, $lte: week.end } };
   if (req.body?.batchId && mongoose.isValidObjectId(String(req.body.batchId))) sessionFilter.batchId = new mongoose.Types.ObjectId(String(req.body.batchId));
   if (isTeacherAccount(req.user) && teacherScope) {
-    if (!sessionFilter.batchId) sessionFilter.$or = [{ faculty: req.user.name }, { batchId: { $in: teacherScope.batchIds } }, { batchName: { $in: teacherScope.batchNames } }];
+    if (!sessionFilter.batchId) addAndCondition(sessionFilter, { $or: [{ faculty: req.user.name }, { batchId: { $in: teacherScope.batchIds } }, { batchName: { $in: teacherScope.batchNames } }] });
   }
   const sessions = await ClassSession.find(sessionFilter).sort({ date: 1, startTime: 1 }).lean();
   const calendar = await syncClassSessionsToGoogleCalendar(sessions);
@@ -6282,15 +6433,23 @@ app.post("/api/admin/class-sessions/generate-week", requireAuth, async (req, res
 });
 
 app.patch("/api/admin/class-sessions/:id", requireAuth, async (req, res) => {
+  if (!canUseAttendance(req.user)) return sendError(res, 403, "Class editing is restricted to academic staff");
   if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session ID");
   const session = await ClassSession.findById(req.params.id).lean();
   if (!session) return sendError(res, 404, "Class session not found");
+  if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
+  if (session.cancelledAt) return sendError(res, 409, "Cancelled classes cannot be edited");
+  if (isTeacherAccount(req.user)) {
+    const sessionBatch = await Batch.findById(session.batchId).lean();
+    if (!(await teacherCanAccessBatch(req.user, sessionBatch))) return sendError(res, 403, "Teachers can edit only assigned batch classes");
+  }
   const allowed = ["startTime", "endTime", "faculty", "note"];
   const updates = {};
   for (const key of allowed) {
     if (req.body[key] !== undefined) updates[key] = String(req.body[key] || "");
   }
   if (!Object.keys(updates).length) return sendError(res, 400, "No valid fields to update");
+  if (isTeacherAccount(req.user) && updates.faculty && updates.faculty !== req.user.name) return sendError(res, 403, "Teachers can assign only themselves to a class");
   const updated = await ClassSession.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true }).lean();
   res.json({ ok: true, data: updated, message: "Class updated" });
 });
@@ -6309,11 +6468,106 @@ app.get("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, res
   res.json({ ok: true, data: attendance });
 });
 
+app.post("/api/admin/class-sessions/:id/cancel", requireAuth, requireFranchiseManager, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
+  const session = await ClassSession.findById(req.params.id).lean();
+  if (!session) return sendError(res, 404, "Class session not found");
+  if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
+  if (session.cancelledAt) return sendError(res, 409, "This class is already cancelled");
+  if (session.date < academyTodayDate()) return sendError(res, 400, "Past classes cannot be cancelled");
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5) return sendError(res, 400, "Enter a reason with at least 5 characters");
+  if (reason.length > 500) return sendError(res, 400, "Reason must be 500 characters or fewer");
+  const [existingAttendance, legacyBatchAttendance] = await Promise.all([
+    Attendance.exists({ classSessionId: session._id }),
+    Attendance.exists({ batch: session.batchName, date: session.date, nature: session.nature, classSessionId: { $exists: false } }),
+  ]);
+  if (session.attendanceMarked || existingAttendance || legacyBatchAttendance) return sendError(res, 409, "This class already has attendance. Attendance history must be preserved, so it cannot be cancelled.");
+
+  let updated = await ClassSession.findOneAndUpdate(
+    { _id: session._id, cancelledAt: { $exists: false }, attendanceMarked: { $ne: true } },
+    { $set: { cancelledAt: new Date(), cancelledBy: req.user.name || req.user.email || "Admin", cancellationReason: reason, calendarCancellationWarning: session.googleCalendarEventId ? "Calendar event cancellation pending" : "", calendarRestorationWarning: "" }, $push: { classActionHistory: { action: "deleted", reason, by: req.user.name || req.user.email || "Admin", at: new Date() } } },
+    { new: true },
+  ).lean();
+  if (!updated) return sendError(res, 409, "This class changed while you were cancelling it. Refresh and try again.");
+
+  let calendarCancellationWarning = "";
+  if (session.googleCalendarEventId) {
+    try {
+      const teacher = await AdminUser.findOne({ name: session.faculty, role: { $in: ["teacher", "franchise_teacher"] } }).select("+googleCalendarRefreshToken name").lean();
+      const accessToken = await googleAccessTokenForTeacher(teacher);
+      if (!accessToken) {
+        calendarCancellationWarning = "The CRM class was cancelled, but its Google Calendar event could not be removed. Please check the teacher's calendar.";
+      } else {
+        await googleCalendarFetch(`/calendar/v3/calendars/primary/events/${encodeURIComponent(session.googleCalendarEventId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+      }
+    } catch (error) {
+      calendarCancellationWarning = `The CRM class was cancelled, but its Google Calendar event could not be removed: ${String(error.message || "Calendar request failed").slice(0, 180)}`;
+    }
+    updated = await ClassSession.findByIdAndUpdate(session._id, { $set: { calendarCancellationWarning } }, { new: true }).lean() || updated;
+  }
+  res.json({ ok: true, data: updated, message: calendarCancellationWarning || "Class cancelled. Attendance history was not changed." });
+});
+
+app.post("/api/admin/class-sessions/:id/restore", requireAuth, requireFranchiseManager, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
+  const session = await ClassSession.findById(req.params.id).lean();
+  if (!session) return sendError(res, 404, "Class session not found");
+  if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
+  if (!session.cancelledAt) return sendError(res, 409, "This class is not deleted");
+  if (session.date < academyTodayDate()) return sendError(res, 400, "Past classes cannot be restored");
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5) return sendError(res, 400, "Enter a reason with at least 5 characters");
+  if (reason.length > 500) return sendError(res, 400, "Reason must be 500 characters or fewer");
+  const [existingAttendance, legacyBatchAttendance] = await Promise.all([
+    Attendance.exists({ classSessionId: session._id }),
+    Attendance.exists({ batch: session.batchName, date: session.date, nature: session.nature, classSessionId: { $exists: false } }),
+  ]);
+  if (session.attendanceMarked || existingAttendance || legacyBatchAttendance) return sendError(res, 409, "This class has attendance and cannot be restored.");
+
+  const now = new Date();
+  const actor = req.user.name || req.user.email || "Admin";
+  let updated = await ClassSession.findOneAndUpdate(
+    { _id: session._id, cancelledAt: { $exists: true }, attendanceMarked: { $ne: true } },
+    { $unset: { cancelledAt: 1, googleCalendarEventId: 1 }, $set: { restoredAt: now, restoredBy: actor, restorationReason: reason, calendarRestorationWarning: session.googleCalendarEventId ? "Calendar event restoration pending" : "" }, $push: { classActionHistory: { action: "restored", reason, by: actor, at: now } } },
+    { new: true },
+  ).lean();
+  if (!updated) return sendError(res, 409, "This class changed while you were restoring it. Refresh and try again.");
+
+  let calendarRestorationWarning = "";
+  if (session.googleCalendarEventId) {
+    try {
+      const teacher = await AdminUser.findOne({ name: session.faculty, role: { $in: ["teacher", "franchise_teacher"] } }).select("+googleCalendarRefreshToken name email googleCalendarEmail").lean();
+      const accessToken = await googleAccessTokenForTeacher(teacher);
+      if (!accessToken) {
+        calendarRestorationWarning = "The CRM class was restored, but its Google Calendar event could not be recreated. Please check the teacher's calendar.";
+      } else {
+        const headers = { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" };
+        let event = null;
+        try {
+          event = await googleCalendarFetch(`/calendar/v3/calendars/primary/events/${encodeURIComponent(session.googleCalendarEventId)}`, { method: "PATCH", headers, body: JSON.stringify(calendarEventBody(session)) });
+        } catch {
+          event = await googleCalendarFetch("/calendar/v3/calendars/primary/events", { method: "POST", headers, body: JSON.stringify(calendarEventBody(session)) });
+        }
+        if (event?.id) updated = await ClassSession.findByIdAndUpdate(session._id, { $set: { googleCalendarEventId: event.id } }, { new: true }).lean() || updated;
+        else calendarRestorationWarning = "The CRM class was restored, but Google did not return a calendar event ID.";
+      }
+    } catch (error) {
+      calendarRestorationWarning = `The CRM class was restored, but its Google Calendar event could not be recreated: ${String(error.message || "Calendar request failed").slice(0, 180)}`;
+    }
+  }
+  updated = await ClassSession.findByIdAndUpdate(session._id, { $set: { calendarRestorationWarning } }, { new: true }).lean() || updated;
+  res.json({ ok: true, data: updated, message: calendarRestorationWarning || "Class restored. The deletion history was preserved." });
+});
 app.post("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, res) => {
   if (!canUseAttendance(req.user)) return sendError(res, 403, "Attendance is restricted to teacher and admin accounts");
   if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
   const session = await ClassSession.findById(req.params.id).lean();
   if (!session) return sendError(res, 404, "Class session not found");
+  if (session.cancelledAt) return sendError(res, 409, "Attendance cannot be marked for a cancelled class");
   if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
   const sessionBatch = isTeacherAccount(req.user) ? await Batch.findById(session.batchId).lean() : null;
   if (isTeacherAccount(req.user) && session.faculty !== req.user.name && !(await teacherCanAccessBatch(req.user, sessionBatch))) return sendError(res, 403, "Teachers can mark only assigned batch classes");
@@ -6354,6 +6608,8 @@ app.post("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, re
     });
   }
   if (!operations.length) return sendError(res, 400, "No valid attendance records");
+  const stillMarkable = await ClassSession.exists({ _id: session._id, cancelledAt: { $exists: false } });
+  if (!stillMarkable) return sendError(res, 409, "This class was cancelled before attendance could be saved");
   await Attendance.bulkWrite(operations);
   await ClassSession.findByIdAndUpdate(session._id, { $set: { attendanceMarked: true, studentCount: operations.length } });
   const saved = await Attendance.find({ classSessionId: session._id }).sort({ studentName: 1 }).lean();
@@ -6365,6 +6621,7 @@ app.delete("/api/admin/class-sessions/:id/attendance", requireAuth, async (req, 
   if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid class session");
   const session = await ClassSession.findById(req.params.id).lean();
   if (!session) return sendError(res, 404, "Class session not found");
+  if (session.cancelledAt) return sendError(res, 409, "Attendance cannot be changed for a cancelled class");
   if (!(await canAccessRecord(req, session))) return sendError(res, 403, "You can access only permitted records");
   const sessionBatch = isTeacherAccount(req.user) ? await Batch.findById(session.batchId).lean() : null;
   if (isTeacherAccount(req.user) && session.faculty !== req.user.name && !(await teacherCanAccessBatch(req.user, sessionBatch))) return sendError(res, 403, "Teachers can clear only assigned batch classes");
@@ -6384,7 +6641,7 @@ app.get("/api/admin/topic-progress", requireAuth, async (req, res) => {
       const allowedBatch = scope.batchIds.some((id) => String(id) === String(filter.batchId));
       if (!allowedBatch) return res.json({ ok: true, data: [] });
     } else {
-      filter.$or = [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }];
+      addAndCondition(filter, { $or: [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }] });
     }
   }
   const rows = await TopicProgress.find(filter).sort({ batchName: 1, module: 1, topic: 1 }).lean();
@@ -6461,11 +6718,12 @@ app.get("/api/admin/practicals", requireAuth, async (req, res) => {
     } else if (req.query.batch) {
       if (!scope.batchNames.includes(String(req.query.batch))) return res.json({ ok: true, data: [] });
     } else {
-      filter.$or = [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }];
+      addAndCondition(filter, { $or: [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }] });
     }
     const studentFilter = { batch: { $in: scope.batchNames } };
     if (filter.studentId) studentFilter._id = filter.studentId;
-    const assignedStudents = await Student.find(studentFilter).select("_id").lean();
+    const studentTenantFilter = await scopedDataFilter(req, req.query);
+    const assignedStudents = await Student.find({ $and: [studentFilter, studentTenantFilter] }).select("_id").lean();
     const studentIds = assignedStudents.map((student) => student._id);
     if (!studentIds.length) return res.json({ ok: true, data: [] });
     if (filter.studentId) {
@@ -6533,7 +6791,7 @@ app.get("/api/admin/study-notes", requireAuth, async (req, res) => {
       const allowedBatch = scope.batchIds.some((id) => String(id) === String(filter.batchId));
       if (!allowedBatch) return res.json({ ok: true, data: [] });
     } else {
-      filter.$or = [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }];
+      addAndCondition(filter, { $or: [{ batchId: { $in: scope.batchIds } }, { batchName: { $in: scope.batchNames } }] });
     }
   }
   const notes = await StudyNote.find(filter).sort({ createdAt: -1 }).lean();
