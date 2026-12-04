@@ -9,10 +9,15 @@ import { ImedLogo } from "./ImedLogo";
 import imgImage1740 from "./image1740.webp";
 import imgImage1736 from "./image1736.webp";
 import imgImage1744 from "./image1744.png";
-import imgDownload12 from "./download12.png";
-import imgAlphonsaLogo768X2001 from "./alphonsa-logo768-x2001.png";
-import imgMedideskLogo from "./medidesk-logo.svg";
 import imgCkBirlaHospital from "./CK_Birla_Hospital_for_Women_Transparent_logo 2.png";
+import imgApolloHospitals from "./apollo-hospitals-logo.svg";
+import imgUnitedHospitals from "./united-hospitals-logo.png";
+import imgCloudnine from "./cloudnine-logo.svg";
+import imgMarengoAsia from "./marengo-asia-logo.png";
+import imgYashodaHospitals from "./yashoda-hospitals-logo.png";
+import imgBmh from "./bmh-logo.png";
+import imgEyeFoundation from "./eye-foundation-logo.svg";
+import imgMedulance from "./medulance-logo.png";
 import imgDownload1 from "./download 1.png";
 import imgDownload11 from "./download (1) 1.png";
 import imgDownload2 from "./download 2.png";
@@ -743,23 +748,58 @@ function Container() {
   );
 }
 
-function Frame151() {
+type TrustedPartnerLogo = {
+  src: string;
+  alt: string;
+  desktopSize: string;
+  mobileHeight?: string;
+};
+
+const TRUSTED_PARTNERS_ROW_1: TrustedPartnerLogo[] = [
+  { src: imgCkBirlaHospital, alt: "CK Birla Hospital", desktopSize: "h-[36px] w-[124px]" },
+  { src: imgApolloHospitals, alt: "Apollo Hospitals", desktopSize: "h-[42px] w-[44px]", mobileHeight: "h-[32px]" },
+  { src: imgUnitedHospitals, alt: "United Hospitals", desktopSize: "h-[38px] w-[86px]", mobileHeight: "h-[30px]" },
+  { src: imgCloudnine, alt: "Cloudnine", desktopSize: "h-[32px] w-[124px]" },
+  { src: imgMarengoAsia, alt: "Marengo Asia Hospitals", desktopSize: "h-[42px] w-[68px]", mobileHeight: "h-[32px]" },
+  { src: imgYashodaHospitals, alt: "Yashoda Hospitals", desktopSize: "h-[42px] w-[64px]", mobileHeight: "h-[32px]" },
+  { src: imgBmh, alt: "BMH", desktopSize: "h-[34px] w-[98px]" },
+];
+
+const TRUSTED_PARTNERS_ROW_2: TrustedPartnerLogo[] = [
+  { src: imgDownload1, alt: "Fortis Hospital", desktopSize: "h-[32px] w-[112px]" },
+  { src: imgDownload11, alt: "Atlanta Hospital", desktopSize: "h-[32px] w-[112px]" },
+  { src: imgDownload2, alt: "Healing Tree Hospital", desktopSize: "h-[32px] w-[112px]" },
+  { src: imgDownload21, alt: "Rakkshak", desktopSize: "h-[32px] w-[112px]" },
+  { src: imgEyeFoundation, alt: "The Eye Foundation", desktopSize: "h-[32px] w-[160px]" },
+  { src: imgMedulance, alt: "Medulance", desktopSize: "h-[32px] w-[128px]" },
+];
+
+function TrustedPartnerLogoRow({
+  logos,
+  groupClassName,
+}: {
+  logos: TrustedPartnerLogo[];
+  groupClassName: string;
+}) {
   return (
-    <div className="trusted-group trusted-group-first content-stretch flex items-center relative shrink-0">
-      <div className="h-[30px] relative shrink-0 w-[99px]" data-name="download (1) 2">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgDownload12} />
-      </div>
-      <div className="h-[33px] relative shrink-0 w-[126px]" data-name="alphonsa-logo-768x200 1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgAlphonsaLogo768X2001} />
-      </div>
-      <div className="h-[36px] relative shrink-0 w-[124px]" data-name="ck-birla-hospital">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgCkBirlaHospital} />
-      </div>
-      <div className="h-[26px] relative shrink-0 w-[159px]" data-name="medidesk-logo">
-        <img loading="lazy" decoding="async" alt="Medidesk" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgMedideskLogo} />
-      </div>
+    <div className={`trusted-group ${groupClassName} content-stretch flex items-center relative shrink-0`}>
+      {logos.map((partner) => (
+        <div key={partner.alt} className={`${partner.desktopSize} relative shrink-0`} data-name={partner.alt}>
+          <img
+            loading="lazy"
+            decoding="async"
+            alt={partner.alt}
+            className="absolute inset-0 max-w-none object-contain pointer-events-none size-full"
+            src={partner.src}
+          />
+        </div>
+      ))}
     </div>
   );
+}
+
+function Frame151() {
+  return <TrustedPartnerLogoRow logos={TRUSTED_PARTNERS_ROW_1} groupClassName="trusted-group-first" />;
 }
 
 function Frame56() {
@@ -778,22 +818,7 @@ function Frame56() {
 }
 
 function Frame152() {
-  return (
-    <div className="trusted-group trusted-group-second content-stretch flex items-center relative shrink-0">
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload1} />
-      </div>
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-1-1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload11} />
-      </div>
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-2">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload2} />
-      </div>
-      <div className="h-[32px] relative shrink-0 w-[112px]" data-name="download-2-1">
-        <img loading="lazy" decoding="async" alt="" className="absolute inset-0 max-w-none object-contain pointer-events-none size-full" src={imgDownload21} />
-      </div>
-    </div>
-  );
+  return <TrustedPartnerLogoRow logos={TRUSTED_PARTNERS_ROW_2} groupClassName="trusted-group-second" />;
 }
 
 function Frame57() {
@@ -6219,61 +6244,36 @@ function MobileStatsSection() {
 }
 
 function MobileTrustedPartners() {
-  const row1 = [
-    imgDownload12,
-    imgAlphonsaLogo768X2001,
-    imgCkBirlaHospital,
-    imgMedideskLogo,
-  ];
-  const row2 = [
-    imgDownload1,
-    imgDownload11,
-    imgDownload2,
-    imgDownload21,
+  const rows = [
+    { logos: TRUSTED_PARTNERS_ROW_1, trackClass: "mob-trusted-row-rtl", marginClass: "mb-3" },
+    { logos: TRUSTED_PARTNERS_ROW_2, trackClass: "mob-trusted-row-ltr", marginClass: "" },
   ];
   return (
     <section id="trusted-partners" className="bg-white py-8 overflow-hidden">
       <p className="text-[#25a88d] text-[13px] font-semibold text-center uppercase tracking-wider mb-4">
         Trusted Partners
       </p>
-      <div className="mob-trusted-mask mb-3">
-        <div className="mob-trusted-track mob-trusted-row-rtl">
-          {[row1, row1, row1].map((row, gi) => (
-            <div key={gi} className="mob-trusted-group">
-              {row.map((src, i) => (
-                <div key={i} className="h-[28px] w-auto flex-shrink-0">
-                  <img
-                    src={src}
-                    alt="Partner Logo"
-                    className="h-full w-auto object-contain pointer-events-none"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
+      {rows.map((rowConfig, rIdx) => (
+        <div key={rIdx} className={`mob-trusted-mask ${rowConfig.marginClass}`.trim()}>
+          <div className={`mob-trusted-track ${rowConfig.trackClass}`}>
+            {[0, 1, 2].map((gi) => (
+              <div key={gi} className="mob-trusted-group">
+                {rowConfig.logos.map((partner) => (
+                  <div key={partner.alt} className={`${partner.mobileHeight || "h-[28px]"} w-auto flex-shrink-0`}>
+                    <img
+                      src={partner.src}
+                      alt={partner.alt}
+                      className="h-full w-auto object-contain pointer-events-none"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="mob-trusted-mask">
-        <div className="mob-trusted-track mob-trusted-row-ltr">
-          {[row2, row2, row2].map((row, gi) => (
-            <div key={gi} className="mob-trusted-group">
-              {row.map((src, i) => (
-                <div key={i} className="h-[28px] w-auto flex-shrink-0">
-                  <img
-                    src={src}
-                    alt="Partner Logo"
-                    className="h-full w-auto object-contain pointer-events-none"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
+      ))}
     </section>
   );
 }
@@ -7744,10 +7744,10 @@ export default function HomePage({ onOpenCareers }: { onOpenCareers: () => void 
           opacity: 1;
         }
         .trusted-row-rtl {
-          animation: trustedPartnersRTL 7s linear infinite;
+          animation: trustedPartnersRTL 13s linear infinite;
         }
         .trusted-row-ltr {
-          animation: trustedPartnersLTR 7s linear infinite;
+          animation: trustedPartnersLTR 13s linear infinite;
         }
         .no-scrollbar {
           -ms-overflow-style: none;

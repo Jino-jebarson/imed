@@ -75,11 +75,11 @@
   }
 
   .mob-trusted-row-rtl {
-    animation: mobMarqueeRTL 8s linear infinite;
+    animation: mobMarqueeRTL 14s linear infinite;
   }
 
   .mob-trusted-row-ltr {
-    animation: mobMarqueeLTR 8s linear infinite;
+    animation: mobMarqueeLTR 14s linear infinite;
   }
 
   .mob-trusted-track > div > div {
