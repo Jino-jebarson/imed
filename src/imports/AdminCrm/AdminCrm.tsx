@@ -89,16 +89,15 @@ const stages = ["New Lead", "Contacted", "Counselling", "Demo / Visit", "Admissi
 const studentStatuses = ["Enrolled", "Admission Completed", "Fees Decided", "Fees Collected", "Active Student", "Dropped", "Classroom Complete", "Course Completed", "Alumni"];
 const studentJourneyStages = ["Enrolled", "Admission Completed", "Fees Decided", "Fees Collected", "Active Student", "Dropped", "Classroom Complete", "Course Completed", "Alumni"];
 const dropoutReasonOptions = [
-  "Financial Constraints",
-  "Relocation / Shifted City",
-  "Medical / Health Issues",
-  "Opted for Another Course / College",
-  "Secured Alternate Job / Employment",
-  "Personal / Family Emergency",
-  "Attendance & Discipline Issues",
-  "Course Difficulty / Lack of Interest",
+  "Financial",
+  "Got a job",
+  "Family or relocation",
+  "Health",
+  "Course not as expected",
+  "Not reachable",
   "Other",
 ];
+const enrollmentStatuses = ["Active", "Dropout", "Completed"] as const;
 const attendanceStatuses: AttendanceStatus[] = ["Present", "Absent", "Late", "Leave"];
 const sources = ["Meta", "BTL", "College", "Referral", "Purchased Leads"];
 const leadDocumentAccept = ".pdf,.jpg,.jpeg,.png,.webp";
@@ -155,7 +154,7 @@ const defaultBillingEntity = {
 };
 
 type PaginationMeta = { page: number; limit: number; total: number; pages: number; hasPrev: boolean; hasNext: boolean };
-type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string; cancelledSlots?: CancelledClassSlot[] };
+type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string; cancelledSlots?: CancelledClassSlot[]; dropoutBalance?: number };
 type AdminUser = { name: string; email: string; role: string; franchiseId?: string; googleCalendarConnected?: boolean; googleCalendarEmail?: string };
 type GoogleCalendarStatus = { configured: boolean; connected: boolean; email?: string };
 type TeacherClassAdminContact = { name: string; username: string; role: string };
@@ -354,7 +353,7 @@ type ReferralSummary = {
   awaitingFeeCount: number;
 };
 
-type Student = { _id: string; leadId?: string; source?: string; fullName: string; phone: string; parentMobile?: string; email?: string; studentLocation?: string; centre?: string; franchiseId?: string; course?: string; counsellor?: string; counsellorName?: string; callerName?: string; teacher?: string; batch?: string; batchCommenceDate?: string; status: string; dropoutReason?: string; dropoutDate?: string | Date; dropoutNotes?: string; totalFee?: number; paidAmount?: number; admissionNumber?: string; lmsAccessEnabled?: boolean; lmsAccessGeneratedAt?: string; lmsAccessGeneratedBy?: string; admissionPaymentMode?: string; admissionUpfrontAmount?: number; admissionFinalizedAt?: string; admissionFinalizedBy?: string; discountAmount?: number; feeApproval?: FeeApprovalRecord; deleteApproval?: DeleteApprovalRecord; emiEnabled?: boolean; emiMonths?: number; emiAmount?: number; nextEmiDate?: string; certificateNumber?: string; certificateIssuedAt?: string; certificateStatus?: string; placementStatus?: string; placementCompany?: string; placementRole?: string; placementJoiningDate?: string; placementSalary?: number; placementHrContact?: string; placementOfferLetterUrl?: string; placementRemarks?: string; testimonialText?: string; testimonialVideoUrl?: string; testimonialRating?: number; testimonialApproved?: boolean; referralName?: string; referralPhone?: string; referralStatus?: string; refereeName?: string; refereePhone?: string; referralAmount?: number; referralSettlement?: ReferralSettlementData; payments?: PaymentRecord[]; feedbacks?: StudentFeedback[]; internshipAssignment?: InternshipAssignment | null; internshipLogs?: InternshipLog[]; logbookEntries?: LogbookEntry[]; kitDistribution?: KitDistribution; createdAt?: string; updatedAt?: string };
+type Student = { _id: string; leadId?: string; source?: string; fullName: string; phone: string; parentMobile?: string; email?: string; studentLocation?: string; centre?: string; franchiseId?: string; course?: string; counsellor?: string; counsellorName?: string; callerName?: string; teacher?: string; batch?: string; batchCommenceDate?: string; enrolledAt?: string; studentStatus?: "Active" | "Dropout" | "Completed"; studentStatusHistory?: { from: string; to: string; changedBy: string; changedAt: string; dropoutDate?: string; dropoutReason?: string; remarks?: string }[]; status: string; dropoutReason?: string; dropoutDate?: string | Date; dropoutNotes?: string; totalFee?: number; paidAmount?: number; admissionNumber?: string; lmsAccessEnabled?: boolean; lmsAccessGeneratedAt?: string; lmsAccessGeneratedBy?: string; admissionPaymentMode?: string; admissionUpfrontAmount?: number; admissionFinalizedAt?: string; admissionFinalizedBy?: string; discountAmount?: number; feeApproval?: FeeApprovalRecord; deleteApproval?: DeleteApprovalRecord; emiEnabled?: boolean; emiMonths?: number; emiAmount?: number; nextEmiDate?: string; certificateNumber?: string; certificateIssuedAt?: string; certificateStatus?: string; placementStatus?: string; placementCompany?: string; placementRole?: string; placementJoiningDate?: string; placementSalary?: number; placementHrContact?: string; placementOfferLetterUrl?: string; placementRemarks?: string; testimonialText?: string; testimonialVideoUrl?: string; testimonialRating?: number; testimonialApproved?: boolean; referralName?: string; referralPhone?: string; referralStatus?: string; refereeName?: string; refereePhone?: string; referralAmount?: number; referralSettlement?: ReferralSettlementData; payments?: PaymentRecord[]; feedbacks?: StudentFeedback[]; internshipAssignment?: InternshipAssignment | null; internshipLogs?: InternshipLog[]; logbookEntries?: LogbookEntry[]; kitDistribution?: KitDistribution; createdAt?: string; updatedAt?: string };
 type Centre = { _id: string; name: string; type?: "branch" | "franchise"; parentCentreId?: string; city?: string; billingLegalName?: string; billingAddress?: string; billingGstin?: string; billingStateName?: string; billingStateCode?: string; billingEmail?: string; billingPhone?: string; bankAccountName?: string; bankName?: string; bankAccountNumber?: string; bankIfsc?: string; bankBranch?: string };
 type Course = { _id: string; name: string; code?: string; fee?: number; duration?: string; franchiseId?: string };
 type Counsellor = { _id?: string; name: string; email: string; role: string; franchiseId?: string };
@@ -382,7 +381,8 @@ type EmiSummary = {
   upcomingThisMonthAmount: number;
   totalEmiCandidatesCount: number;
 };
-type Summary = { leadsThisMonth: number; totalLeads: number; enrolled: number; training: number; placed: number; lost: number; students: number; conversion: number; revenue: number; pending: number };
+type Summary = { leadsThisMonth: number; activeLeads: number; totalLeads: number; enrolled: number; activeStudents: number; dropoutStudents: number; dropoutRate: number; completedStudents: number; training: number; placed: number; lost: number; students: number; studentsWithoutFeePlanOrPayment: number; conversion: number; revenue: number; pending: number; dropoutBalance: number; collectionPercent: number };
+type DropoutRow = Student & { dropoutBalance: number };
 type AttendanceStatus = Attendance["status"];
 type TeacherDashboardAnalytics = { from: string; to: string; totals: Record<AttendanceStatus, number>; daily: ({ date: string } & Record<AttendanceStatus, number>)[] };
 type DatePreset = "all" | "today" | "yesterday" | "specific";
@@ -1007,7 +1007,7 @@ function studentStatusBlockReason(student: Student, nextStatus = "") {
   if (normalizedNext === "Fees Collected" && dueAmount(student) > 0) {
     return "Collect the full pending fee before marking Fees Collected";
   }
-  if (normalizedNext === "Course Completed" && currentStatus !== "Course Completed" && currentStatus !== "Classroom Complete") {
+  if (normalizedNext === "Course Completed" && !["Course Completed", "Classroom Complete", "Alumni"].includes(currentStatus)) {
     return "Mark Classroom Complete before Course Completed";
   }
   if (normalizedNext === "Alumni" && currentStatus !== "Alumni") {
@@ -1087,12 +1087,62 @@ function normalizeStudentStatus(status = "") {
   return status;
 }
 
+function enrollmentStatusFor(student: Student) {
+  if (student.studentStatus) return student.studentStatus;
+  const legacyStatus = String(student.status || "");
+  if (["Dropped", "Dropout"].includes(legacyStatus)) return "Dropout";
+  if (["Course Completed", "Alumni", "Placed"].includes(legacyStatus)) return "Completed";
+  return "Active";
+}
+
 function studentStatusLabel(status = "") {
   const normalized = normalizeStudentStatus(status);
   if (normalized === "Dropped") return "Dropout";
   if (normalized === "Classroom Complete") return "Classroom Completed";
   if (normalized === "Course Complete") return "Course Completed";
   return normalized;
+}
+
+function studentStatusSelection(student: Student) {
+  const lifecycle = enrollmentStatusFor(student);
+  const progress = normalizeStudentStatus(student.status);
+  if (lifecycle === "Dropout") return "Dropped";
+  if (lifecycle === "Completed" && !["Course Completed", "Alumni"].includes(progress)) return "Alumni";
+  return studentStatuses.includes(progress) ? progress : "Active Student";
+}
+
+async function applyStudentStatusSelection(
+  student: Student,
+  nextStatus: string,
+  onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed") => Promise<void>,
+  onPatch: (id: string, updates: Partial<Student>) => void,
+  onPromptDropout: () => void,
+) {
+  if (nextStatus === "Dropped") {
+    onPromptDropout();
+    return;
+  }
+  if (nextStatus === "Course Completed") {
+    const reason = studentStatusBlockReason(student, nextStatus);
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
+    await onChangeStudentStatus(student._id, "Completed");
+    return;
+  }
+  if (nextStatus === "Alumni") {
+    const reason = studentStatusBlockReason(student, nextStatus);
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
+    if (enrollmentStatusFor(student) !== "Completed") await onChangeStudentStatus(student._id, "Completed");
+    onPatch(student._id, { status: "Alumni" });
+    return;
+  }
+  if (enrollmentStatusFor(student) !== "Active") await onChangeStudentStatus(student._id, "Active");
+  onPatch(student._id, { status: nextStatus });
 }
 
 function cleanStaffAssignment(value = "") {
@@ -1477,6 +1527,11 @@ export default function AdminCrm() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [funnel, setFunnel] = useState<{ stage: string; count: number }[]>([]);
   const [centreStats, setCentreStats] = useState<{ centre: string; leads: number; enrolled: number }[]>([]);
+  const [dropouts, setDropouts] = useState<DropoutRow[]>([]);
+  const [dropoutMeta, setDropoutMeta] = useState<PaginationMeta | null>(null);
+  const [dropoutBalance, setDropoutBalance] = useState(0);
+  const [dropoutPage, setDropoutPage] = useState(1);
+  const [dropoutsOpen, setDropoutsOpen] = useState(false);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
@@ -1629,6 +1684,7 @@ export default function AdminCrm() {
   const canUseAcademics = canUseAttendance;
   const canUseInternship = isHeadAdmin || isFranchiseSuperAdmin || isTeacherAccount || isOperationsAccount;
   const canManageSettings = isHeadAdmin || isFranchiseSuperAdmin;
+  const canChangeStudentStatus = isHeadAdmin;
   const canAssignCounsellors = isHeadAdmin || isFranchiseSuperAdmin;
   const canAssignTeachers = isHeadAdmin || isFranchiseSuperAdmin || isCounsellorAccount || isOperationsAccount;
   const canManageFees = isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount;
@@ -1903,6 +1959,31 @@ export default function AdminCrm() {
     setSummary(summaryRes.data || null);
     setFunnel(funnelRes.data || []);
     setCentreStats(centreRes.data || []);
+  };
+
+  const loadDropouts = async (page = dropoutPage) => {
+    const effectiveDate = showDateFilter ? selectedDate : "";
+    const suffix = queryString({
+      franchiseId: scopedFranchiseId,
+      counsellor: isCounsellorAccount ? user?.name || "" : "",
+      date: effectiveDate,
+      page: String(page),
+      limit: String(defaultPageSize),
+    });
+    try {
+      const res = await api<DropoutRow[]>(`/api/admin/dashboard/dropouts${suffix}`, { headers: authedHeaders });
+      setDropouts(res.data || []);
+      setDropoutMeta(res.meta || null);
+      setDropoutBalance(res.dropoutBalance || 0);
+      setDropoutPage(page);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load dropouts");
+    }
+  };
+
+  const openDropouts = () => {
+    setDropoutsOpen(true);
+    setDropoutPage(1);
   };
 
   const loadLeads = async (page?: number, dateParam?: string) => {
@@ -2832,6 +2913,9 @@ export default function AdminCrm() {
       if (canUseLeads) void loadLeads(1);
     }
   }, [token, panel, scopedFranchiseId, selectedDate, isTeacherAccount]);
+  useEffect(() => {
+    if (token && dropoutsOpen) void loadDropouts(1);
+  }, [token, dropoutsOpen, scopedFranchiseId, selectedDate]);
 
   useEffect(() => { if (token && canUseLeads && (panel === "leads" || panel === "admissions")) void loadLeads(leadPage); }, [token, leadPage, panel, filters.stage, filters.centre, filters.course, filters.counsellor, filters.leadFeedback, canUseLeads, scopedFranchiseId, selectedDate]);
   useEffect(() => { if (token && canUseLeads && (panel === "admissions" || panel === "dashboard")) void loadAdmissionPendingCount(); }, [token, canUseLeads, scopedFranchiseId, panel]);
@@ -3429,6 +3513,26 @@ export default function AdminCrm() {
       await refreshAll();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to update student");
+    }
+  };
+
+  const changeStudentEnrollmentStatus = async (
+    id: string,
+    studentStatus: "Active" | "Dropout" | "Completed",
+    dropout?: { dropoutDate: string; dropoutReason: string; dropoutNotes: string },
+  ) => {
+    try {
+      const res = await api<Student>(`/api/admin/students/${id}/enrollment-status`, {
+        method: "PATCH",
+        headers: authedHeaders,
+        body: JSON.stringify({ studentStatus, ...dropout }),
+      });
+      if (profile?.type === "student" && profile.data._id === id && res.data) setProfile({ type: "student", data: res.data });
+      toast.success(`Student status changed to ${studentStatus}`);
+      await refreshAll();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to change student status");
+      throw error;
     }
   };
 
@@ -5111,7 +5215,7 @@ export default function AdminCrm() {
                   activeBranch={selectedFranchise?.name || (feeCentreFilter !== "all" ? feeCentreFilter : user?.centre || undefined)}
                   onAction={(targetPanel) => setPanel(targetPanel)}
                 />
-                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} analytics={teacherDashboardAnalytics} analyticsStatus={teacherDashboardAnalyticsStatus} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId, tab) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setBatchResumeTab(tab || "batches"); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} isFiltered={Boolean(selectedDate)} />}
+                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} analytics={teacherDashboardAnalytics} analyticsStatus={teacherDashboardAnalyticsStatus} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId, tab) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setBatchResumeTab(tab || "batches"); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} onOpenDropouts={openDropouts} dropoutsOpen={dropoutsOpen} dropouts={dropouts} dropoutMeta={dropoutMeta} dropoutBalance={dropoutBalance} onDropoutPage={(page) => { void loadDropouts(page); }} onCloseDropouts={() => setDropoutsOpen(false)} isFiltered={Boolean(selectedDate)} />}
               </>
             )}
             {panel === "statusreport" && canViewReports && (
@@ -5166,8 +5270,8 @@ export default function AdminCrm() {
             {panel === "admissions" && <AdmissionsPanel leads={admissionLeads} batches={visibleBatches} canAssign={canAssignCounsellors} counsellors={actualCounsellors} centres={centreOptions} onPatch={patchLead} onConvert={convertLead} onOpen={openLeadDrawer} />}
             {panel === "batch" && <BatchPanel batches={visibleBatches} students={students} schedules={classSchedulesState} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} teacherClassAdminContact={teacherClassAdminContact} topicProgress={topicProgress} practicalRecords={practicalRecords} studyNotes={studyNotes} npsDashboard={npsDashboard} teachers={teachers} user={user} classWeek={classWeek} setClassWeek={setClassWeek} selectedBatchId={selectedBatchId} setSelectedBatchId={setSelectedBatchId} selectedSessionId={selectedClassSessionId} setSelectedSessionId={setSelectedClassSessionId} initialTab={batchResumeTab} classesGenerating={classesGenerating} attendanceDraft={classAttendanceDraft} setAttendanceDraft={setClassAttendanceDraft} attendanceLoadedSessionId={classAttendanceLoadedSessionId} attendanceLogs={attendanceSummaries} selectedAttendanceSummary={selectedAttendanceSummary} attendanceDetailLogs={attendanceDetailLogs} attendanceDetailFilters={attendanceDetailFilters} setAttendanceDetailFilters={setAttendanceDetailFilters} onSelectAttendanceSummary={setSelectedAttendanceSummary} onRefreshAttendance={async () => { await Promise.all([loadAttendanceLogs(), selectedAttendanceSummary ? loadAttendanceDetail(selectedAttendanceSummary) : Promise.resolve()]); }} onCreateSchedule={createClassSchedule} onGenerateWeek={generateWeeklyRoster} onSaveAttendance={saveClassAttendance} onResetAttendance={resetClassAttendance} onEditSession={patchClassSession} onTopicProgress={updateTopicProgress} onDeleteTopic={deleteTopicProgress} onCreateBatchPractical={createBatchPractical} onPracticalRecord={updatePracticalRecord} onUploadStudyNote={uploadStudyNote} onDownloadStudyNote={downloadStudyNote} onDeleteStudyNote={deleteStudyNote} onOpen={(student) => { setBatchResumeTab("students"); openProfile({ type: "student", data: student }, "batch"); }} />}
             {panel === "classmanagement" && canManageSettings && <ClassManagementPanel batches={visibleBatches} centres={centreOptions} schedules={classSchedulesState} sessions={classSessions} week={classWeek} setWeek={setClassWeek} onRefresh={async () => { await Promise.all([loadClassSchedules(), loadClassSessions()]); }} onDeactivateSchedule={deactivateClassSchedule} onCancelSession={cancelClassSession} onRestoreSession={restoreClassSession} />}
-            {panel === "mystudents" && <StudentsPanel title="My candidates" students={visibleStudents} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "mystudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "mystudents")} />}
-            {panel === "allstudents" && <StudentsPanel title="All candidates" students={students} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "allstudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "allstudents")} />}
+            {panel === "mystudents" && <StudentsPanel title="My candidates" students={visibleStudents} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canChangeStudentStatus={canChangeStudentStatus} onChangeStudentStatus={changeStudentEnrollmentStatus} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "mystudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "mystudents")} />}
+            {panel === "allstudents" && <StudentsPanel title="All candidates" students={students} meta={studentMeta} batches={visibleBatches} canAssign={canAssignTeachers} canChangeStudentStatus={canChangeStudentStatus} onChangeStudentStatus={changeStudentEnrollmentStatus} canDelete={canDeleteOrRequestCandidate} canApproveDelete={canUserApproveStudentDeletion} onReviewDelete={(st) => setDeletionReviewModal({ student: st, note: "", action: "approve" })} onViewDeleteStatus={(st) => setDeletionStatusModal(st)} teachers={teachers} onPage={setStudentPage} onPatch={patchStudent} onDelete={deleteStudent} onEdit={(student) => openProfile({ type: "student", data: student, mode: "edit" }, "allstudents")} onOpen={(student) => openProfile({ type: "student", data: student }, "allstudents")} />}
             {panel === "attendance" && <AttendancePanel students={visibleStudents} attendance={attendance} draft={attendanceDraft} setDraft={setAttendanceDraft} attendanceDate={attendanceDateValue} setAttendanceDate={setAttendanceDateValue} onRefresh={loadAttendance} onSave={saveAttendance} />}
             {panel === "logs" && <LogsPanel logs={attendanceSummaries} onSelect={(summary) => { setSelectedAttendanceSummary(summary); setPanel("attdetail"); }} />}
             {panel === "attdetail" && <AttendanceDetailPanel summary={selectedAttendanceSummary} logs={attendanceDetailLogs} filters={attendanceDetailFilters} setFilters={setAttendanceDetailFilters} onBack={() => setPanel("logs")} />}
@@ -5279,7 +5383,7 @@ export default function AdminCrm() {
                 onOpenStudent={(student) => openProfile({ type: "student", data: student }, "inventory")}
               />
             )}
-            {panel === "profile" && <ProfilePanel profile={profile} user={user} accessCount={visibleNavGroups.reduce((sum, group) => sum + group.items.length, 0)} isHeadSuperAdmin={isHeadSuperAdmin} isCenterAdmin={isCenterAdmin} feeApprovalReviewingId={feeApprovalReviewingId} onReviewFeeApproval={reviewFeeApproval} onRejectPrompt={(student) => setFeeApprovalRejectPrompt({ student })} paymentApprovalReviewingId={paymentApprovalReviewingId} onReviewPaymentApproval={reviewPaymentApproval} onRejectPaymentPrompt={(item) => setPaymentApprovalRejectPrompt({ item })} onRequestFeeApprovalModal={(student) => { const studentCourseObj = courses.find((c) => [c.code, c.name].map((s) => String(s || "").toLowerCase()).includes(String(student.course || "").toLowerCase())); const standardFee = studentCourseObj ? feeWithGst(studentCourseObj.fee || 0) : (student.totalFee || 0); setFeeApprovalRequestModal({ student, requestedFee: String(student.totalFee || standardFee || 0), requestedDiscount: String(student.discountAmount || 0), reason: student.feeApproval?.reason || "", standardCourseFee: standardFee }); }} canApproveCandidateDeletion={canUserApproveStudentDeletion} onDeleteStudent={deleteStudent} onRequestStudentDeletion={(st) => setDeletionRequestModal({ student: st, reason: "" })} onReviewStudentDeletion={(st, action) => setDeletionReviewModal({ student: st, note: "", action })} onOpenReferralSettlement={(st) => setReferralSettlementModal({ student: st })} canDeleteCandidate={canDeleteOrRequestCandidate} canManageFees={canManageFees} canManageSettings={canManageSettings} canAssignTeachers={canAssignTeachers} canManageCertificates={canManageCertificates} canManageInternships={canManageInternships} canManageInventory={canManageInventory} onIssueKit={(st) => { setIssueKitTargetStudent(st); setIssueKitTargetTablet(null); setIssueKitModalOpen(true); }} centres={centreOptions} courses={courseOptions} allCourses={courses} batches={visibleBatches} teachers={teachers} counsellors={actualCounsellors} onBack={closeProfile} onGoSettings={() => setPanel("settings")} onLeadPatch={patchLead} onStudentPatch={patchStudent} onGenerateStudentLmsAccess={generateStudentLmsAccess} onInternshipSave={saveStudentInternship} onInternshipDelete={deleteStudentInternship} onPayment={addPayment} onDownloadPaymentProof={downloadPaymentProof} onPreviewPaymentProof={previewPaymentProof} onFeedback={addStudentFeedback} onIssue={issueCertificate} onPreviewDocument={openDocumentPreview} onPreviewInternshipPhoto={openInternshipPhotoPreview} onUploadDocument={uploadDocument} onStudentRefresh={async (studentId) => { try { const res = await api<Student>(`/api/admin/students/${studentId}`, { headers: authedHeaders }); if (res.data) { setProfile((curr) => curr?.type === "student" && curr.data._id === studentId ? { ...curr, data: res.data } : curr); await Promise.all([loadPaymentApprovals(), loadFeeApprovals(), loadFeeStats()]); } } catch { await refreshAll(); } }} />}
+            {panel === "profile" && <ProfilePanel profile={profile} user={user} accessCount={visibleNavGroups.reduce((sum, group) => sum + group.items.length, 0)} isHeadSuperAdmin={isHeadSuperAdmin} isCenterAdmin={isCenterAdmin} feeApprovalReviewingId={feeApprovalReviewingId} onReviewFeeApproval={reviewFeeApproval} onRejectPrompt={(student) => setFeeApprovalRejectPrompt({ student })} paymentApprovalReviewingId={paymentApprovalReviewingId} onReviewPaymentApproval={reviewPaymentApproval} onRejectPaymentPrompt={(item) => setPaymentApprovalRejectPrompt({ item })} onRequestFeeApprovalModal={(student) => { const studentCourseObj = courses.find((c) => [c.code, c.name].map((s) => String(s || "").toLowerCase()).includes(String(student.course || "").toLowerCase())); const standardFee = studentCourseObj ? feeWithGst(studentCourseObj.fee || 0) : (student.totalFee || 0); setFeeApprovalRequestModal({ student, requestedFee: String(student.totalFee || standardFee || 0), requestedDiscount: String(student.discountAmount || 0), reason: student.feeApproval?.reason || "", standardCourseFee: standardFee }); }} canApproveCandidateDeletion={canUserApproveStudentDeletion} onDeleteStudent={deleteStudent} onRequestStudentDeletion={(st) => setDeletionRequestModal({ student: st, reason: "" })} onReviewStudentDeletion={(st, action) => setDeletionReviewModal({ student: st, note: "", action })} onOpenReferralSettlement={(st) => setReferralSettlementModal({ student: st })} canDeleteCandidate={canDeleteOrRequestCandidate} canManageFees={canManageFees} canManageSettings={canManageSettings} canAssignTeachers={canAssignTeachers} canManageCertificates={canManageCertificates} canManageInternships={canManageInternships} canManageInventory={canManageInventory} canChangeStudentStatus={canChangeStudentStatus} onChangeStudentStatus={changeStudentEnrollmentStatus} onIssueKit={(st) => { setIssueKitTargetStudent(st); setIssueKitTargetTablet(null); setIssueKitModalOpen(true); }} centres={centreOptions} courses={courseOptions} allCourses={courses} batches={visibleBatches} teachers={teachers} counsellors={actualCounsellors} onBack={closeProfile} onGoSettings={() => setPanel("settings")} onLeadPatch={patchLead} onStudentPatch={patchStudent} onGenerateStudentLmsAccess={generateStudentLmsAccess} onInternshipSave={saveStudentInternship} onInternshipDelete={deleteStudentInternship} onPayment={addPayment} onDownloadPaymentProof={downloadPaymentProof} onPreviewPaymentProof={previewPaymentProof} onFeedback={addStudentFeedback} onIssue={issueCertificate} onPreviewDocument={openDocumentPreview} onPreviewInternshipPhoto={openInternshipPhotoPreview} onUploadDocument={uploadDocument} onStudentRefresh={async (studentId) => { try { const res = await api<Student>(`/api/admin/students/${studentId}`, { headers: authedHeaders }); if (res.data) { setProfile((curr) => curr?.type === "student" && curr.data._id === studentId ? { ...curr, data: res.data } : curr); await Promise.all([loadPaymentApprovals(), loadFeeApprovals(), loadFeeStats()]); } } catch { await refreshAll(); } }} />}
           </section>
         </div>
       </div>
@@ -7515,7 +7619,7 @@ function DashboardGreetingBanner({
     const admissionReady = leads.filter(
       (l) => l.stage === "Admission"
     );
-    const enrolledCount = summary ? summary.enrolled : students.length;
+    const enrolledCount = summary ? summary.activeStudents : students.filter((student) => enrollmentStatusFor(student) === "Active").length;
 
     // Helper to rotate messages smoothly so the same text isn't repeated 24/7
     const pick = (arr: Array<{ message: string; actionLabel?: string; targetPanel?: Panel }>) => {
@@ -7622,7 +7726,7 @@ function DashboardGreetingBanner({
             message: "A fresh morning for high-impact calls. Focus on high-intent candidates and set a strong tone today!",
           },
           {
-            message: `Morning momentum! Fantastic progress with ${enrolledCount} candidate${enrolledCount === 1 ? "" : "s"} enrolled under your guidance so far.`,
+          message: `Morning momentum! Fantastic progress with ${enrolledCount} active student${enrolledCount === 1 ? "" : "s"} under your guidance so far.`,
           },
           {
             message: "Every conversation creates an opportunity. Help prospective students discover their healthcare career path!",
@@ -7720,13 +7824,13 @@ function DashboardGreetingBanner({
     if (displayHour >= 5 && displayHour < 12) {
       return pick([
         {
-          message: `A fresh day for strategic leadership. Align your team, track ${enrolledCount} enrolled candidate${enrolledCount === 1 ? "" : "s"}, and drive academy excellence.`,
+          message: `A fresh day for strategic leadership. Align your team, track ${enrolledCount} active student${enrolledCount === 1 ? "" : "s"}, and drive academy excellence.`,
         },
         {
           message: "Good morning! Strategic planning and team alignment set the pace for high admissions and student success.",
         },
         {
-          message: `Strong momentum across centers with ${enrolledCount} candidate${enrolledCount === 1 ? "" : "s"} enrolled. Expanding healthcare training and excellence!`,
+          message: `Strong momentum across centers with ${enrolledCount} active student${enrolledCount === 1 ? "" : "s"}. Expanding healthcare training and excellence!`,
         },
       ]);
     }
@@ -7736,7 +7840,7 @@ function DashboardGreetingBanner({
           message: "Reviewing daytime center metrics. Keep conversion momentum high across all branches and courses.",
         },
         {
-          message: `Midday academy pulse: ${enrolledCount} enrolled candidate${enrolledCount === 1 ? "" : "s"} actively progressing through medical training.`,
+          message: `Midday academy pulse: ${enrolledCount} active student${enrolledCount === 1 ? "" : "s"} progressing through healthcare training.`,
         },
         {
           message: "Operational efficiency and quick team coordination keep student experience and inquiry conversions top tier.",
@@ -7749,7 +7853,7 @@ function DashboardGreetingBanner({
           message: "End of day review. Solid progress across admissions, batches, and operations today.",
         },
         {
-          message: `Wrapping up center activities. Strong foundation built today across ${enrolledCount} enrolled candidate${enrolledCount === 1 ? "" : "s"}.`,
+          message: `Wrapping up center activities. Strong foundation built today across ${enrolledCount} active student${enrolledCount === 1 ? "" : "s"}.`,
         },
         {
           message: "Review daily team milestones and branch reports to prepare tomorrow's strategic priorities.",
@@ -7892,12 +7996,16 @@ function DashboardGreetingBanner({
   );
 }
 
-function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenLead, isFiltered }: { summary: Summary | null; funnel: { stage: string; count: number }[]; centreStats: { centre: string; leads: number; enrolled: number }[]; students: Student[]; leads: Lead[]; onOpenLead: (lead: Lead) => void; isFiltered?: boolean }) {
-  const activeLeads = summary ? summary.totalLeads : leads.length;
-  const enrolled = summary ? summary.enrolled : students.length;
+function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenLead, onOpenDropouts, dropoutsOpen, dropouts, dropoutMeta, dropoutBalance, onDropoutPage, onCloseDropouts, isFiltered }: { summary: Summary | null; funnel: { stage: string; count: number }[]; centreStats: { centre: string; leads: number; enrolled: number }[]; students: Student[]; leads: Lead[]; onOpenLead: (lead: Lead) => void; onOpenDropouts: () => void; dropoutsOpen: boolean; dropouts: DropoutRow[]; dropoutMeta: PaginationMeta | null; dropoutBalance: number; onDropoutPage: (page: number) => void; onCloseDropouts: () => void; isFiltered?: boolean }) {
+  const activeLeads = summary ? summary.activeLeads : leads.filter((lead) => !["Enrolled", "Alumni", "Lost", "Dropped", "Not Interested"].includes(lead.stage)).length;
+  const enrolled = summary ? summary.activeStudents : students.filter((student) => enrollmentStatusFor(student) === "Active").length;
+  const enrolledTotal = summary?.enrolled ?? students.length;
+  const dropoutTotal = summary?.dropoutStudents ?? 0;
+  const completedTotal = summary?.completedStudents ?? 0;
   const conversion = summary ? summary.conversion : (activeLeads ? Math.round((enrolled / Math.max(activeLeads, 1)) * 100) : 0);
   const collected = summary ? summary.revenue : students.reduce((sum, student) => sum + (student.paidAmount || 0), 0);
-  const due = summary ? summary.pending : students.reduce((sum, student) => sum + dueAmount(student), 0);
+  const due = summary ? summary.pending : students.filter((student) => enrollmentStatusFor(student) !== "Dropout").reduce((sum, student) => sum + dueAmount(student), 0);
+  const dropoutRow = funnel.find((item) => item.stage === "Dropout");
   const funnelRows = stages.map((stage) => {
     const matched = funnel.find((item) => item.stage === stage);
     return {
@@ -7908,22 +8016,27 @@ function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenL
   const maxCount = Math.max(...funnelRows.map((item) => item.count), 1);
   return (
     <>
-      <div className="grid-metrics">
-        <MetricCard label="Active leads" value={activeLeads} dot="#4F6BFF" delta={isFiltered ? "in selected period" : "this month"} />
-        <MetricCard label="Enrolled" value={enrolled} dot="#17A673" delta={isFiltered ? "enrolled in period" : `+${enrolled} total`} />
-        <MetricCard label="Conversion" value={`${conversion}%`} dot="#8B5CF6" delta="lead -> student" />
-        <MetricCard label="Collected" value={formatCurrency(collected)} dot="#14B8A6" delta={isFiltered ? "collected in period" : `across ${students.length} students`} />
-        <MetricCard label="Due" value={formatCurrency(due)} dot="#E5484D" delta={isFiltered ? "pending in period" : "pending collection"} down />
+      <style>{`.grid-metrics.dashboard-metrics{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}.dashboard-stat-card{position:relative;display:flex;min-width:0;min-height:130px;flex-direction:column;padding:16px 17px;border:1px solid #e3e9f3;border-radius:15px;background:linear-gradient(145deg,#fff 0%,#fff 62%,#f8faff 100%);box-shadow:0 2px 5px rgba(22,38,75,.035),0 8px 20px rgba(22,38,75,.035);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.dashboard-stat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.dashboard-stat-label{display:flex;align-items:center;gap:8px;min-width:0;color:#59657d;font-size:11.5px;font-weight:700;line-height:1.25}.dashboard-stat-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;box-shadow:0 0 0 3px rgba(79,107,255,.10)}.dashboard-stat-value{margin-top:16px;color:#0c1c3b;font-size:25px;font-weight:800;line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.dashboard-stat-delta{margin-top:auto;padding-top:11px;color:#64748b;font-size:10.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.dashboard-stat-arrow{display:grid;width:25px;height:25px;flex:0 0 25px;place-items:center;border:1px solid #f3caca;border-radius:8px;background:#fff;color:#d63840;transition:transform .18s ease,background .18s ease}.dashboard-stat-card.is-actionable{cursor:pointer;border-color:#f0d6d7;background:linear-gradient(145deg,#fff 0%,#fffafa 68%,#fff4f4 100%)}.dashboard-stat-card.is-actionable .dashboard-stat-delta{color:#c9363d}.dashboard-stat-card.is-actionable:hover{transform:translateY(-2px);border-color:#e8aeb1;box-shadow:0 5px 12px rgba(190,49,57,.08),0 12px 24px rgba(22,38,75,.07)}.dashboard-stat-card.is-actionable:hover .dashboard-stat-arrow{transform:translateX(2px);background:#fff5f5}.dashboard-stat-card.is-actionable:focus-visible{outline:3px solid rgba(229,72,77,.25);outline-offset:2px}@media(max-width:1000px){.grid-metrics.dashboard-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.grid-metrics.dashboard-metrics{grid-template-columns:1fr}.dashboard-stat-card{min-height:112px}}`}</style>
+      <style>{`.grid-metrics.dashboard-metrics .dashboard-stat-card{min-height:126px;padding:13px 14px;border-radius:14px;box-shadow:0 2px 5px rgba(22,38,75,.035),0 7px 16px rgba(22,38,75,.035)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-blue{border-color:#e2e9ff;background:linear-gradient(145deg,#fff 0%,#f8faff 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-green{border-color:#dff2e9;background:linear-gradient(145deg,#fff 0%,#f6fcf8 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-rose{border-color:#f3dede;background:linear-gradient(145deg,#fff 0%,#fff7f7 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-purple{border-color:#ebe3ff;background:linear-gradient(145deg,#fff 0%,#faf8ff 100%)}.dashboard-stat-head{justify-content:flex-start!important;gap:8px}.dashboard-stat-label{gap:7px;color:#43516d;font-size:10.5px}.dashboard-stat-dot{display:none}.dashboard-stat-icon{display:grid;width:23px;height:23px;flex:0 0 23px;place-items:center;border-radius:8px;background:#e9efff;color:#4f6bff}.tone-green .dashboard-stat-icon{background:#e1f7ed;color:#0d9b67}.tone-rose .dashboard-stat-icon{background:#ffe8e9;color:#e5484d}.tone-purple .dashboard-stat-icon{background:#eee8ff;color:#8655e8}.dashboard-stat-value{margin-top:10px;font-size:23px;letter-spacing:-.04em}.dashboard-stat-delta{padding-top:7px;font-size:9.5px;line-height:1.3;color:#6e7b94}.dashboard-stat-card.is-actionable{border-top:1px solid #f3dede!important}.dashboard-stat-card.is-actionable .dashboard-stat-head{justify-content:space-between!important}.dashboard-stat-card.is-actionable:hover{transform:translateY(-2px);box-shadow:0 7px 18px rgba(190,49,57,.09)}.dashboard-stat-arrow{display:grid;width:19px;height:19px;flex:0 0 19px;place-items:center;border:1px solid rgba(229,72,77,.18);border-radius:50%;background:#fff7f7;color:#e5484d}.dashboard-fees-card{grid-column:span 2;background:linear-gradient(145deg,#fff 0%,#f9fbff 100%)!important;border-color:#e5e9f5!important}.dashboard-fees-title{justify-content:flex-start;gap:8px;color:#35415b;font-size:11px}.dashboard-fees-heading{display:flex;align-items:center;gap:8px}.dashboard-fees-icon{display:grid;width:23px;height:23px;place-items:center;border-radius:8px;background:#e2f7ef;color:#0e9d69}.dashboard-fees-title span{margin-left:auto;padding:3px 7px;background:#f0edff;border:0;color:#7059d5;font-size:9px}.dashboard-fees-values{grid-template-columns:minmax(0,1fr) 94px;gap:10px;margin-top:7px}.dashboard-fee-item{gap:4px}.dashboard-fee-label{gap:6px;font-size:9.5px}.dashboard-fee-value{font-size:19px}.dashboard-fee-item.due{padding:6px 8px;border-color:#f5e1e3;background:#fff3f4}.dashboard-fee-item.due .dashboard-fee-value{font-size:17px}.dashboard-fees-note{padding-top:6px;font-size:8.5px}.dashboard-stat-card.is-actionable{border-top:1px solid #f3dede}.dashboard-stat-card.is-actionable .dashboard-stat-delta{font-weight:700}@media(max-width:1000px){.dashboard-fees-card{grid-column:span 2}}@media(max-width:700px){.dashboard-fees-card{grid-column:span 1}.dashboard-fees-values{grid-template-columns:minmax(0,1fr) 94px;gap:8px}.dashboard-fee-value{font-size:18px}.dashboard-fee-item.due{padding:7px}}`}</style>
+      <style>{`.grid-metrics.dashboard-metrics .dashboard-stat-card{min-height:108px;padding:10px 12px}.grid-metrics.dashboard-metrics .dashboard-stat-value{width:100%;margin-top:auto;margin-bottom:auto;font-size:21px;text-align:left}.grid-metrics.dashboard-metrics .dashboard-stat-delta{margin-top:0;padding-top:5px;font-size:9px}.grid-metrics.dashboard-metrics .dashboard-fees-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.grid-metrics.dashboard-metrics .dashboard-fees-values{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:stretch;gap:10px;margin-top:7px}.grid-metrics.dashboard-metrics .dashboard-fees-note{padding-top:5px}`}</style>
+      <style>{`.grid-metrics.dashboard-metrics .dashboard-fees-card{border-color:#e2e8fb!important;background:linear-gradient(145deg,#fff 0%,#f8f9ff 100%)!important;box-shadow:0 2px 5px rgba(22,38,75,.035),0 7px 16px rgba(22,38,75,.035)}.grid-metrics.dashboard-metrics .dashboard-fee-item:not(.due){padding:6px 8px;border:1px solid #dff2e9;border-radius:10px;background:#f4fbf7}.grid-metrics.dashboard-metrics .dashboard-fee-item.due{padding:6px 8px;border-color:#f4dfe1;border-radius:10px;background:#fff4f5}.grid-metrics.dashboard-metrics .dashboard-fee-label{font-size:9px}.grid-metrics.dashboard-metrics .dashboard-fees-note{color:#73809a}`}</style>
+      <div className="grid-metrics dashboard-metrics">
+        <DashboardStatCard label="Active Leads" value={activeLeads} tone="blue" icon={<Users size={13} />} delta={isFiltered ? "Open leads · selected dates" : "Open leads · all dates"} />
+        <DashboardStatCard label="Active Students" value={enrolled} tone="green" icon={<GraduationCap size={14} />} delta={`${enrolledTotal} enrolled · ${dropoutTotal} dropout${dropoutTotal === 1 ? "" : "s"} · ${completedTotal} completed`} />
+        <DashboardStatCard label="New Dropouts" value={dropoutTotal} tone="rose" icon={<UserRound size={13} />} delta={`${summary?.dropoutRate ?? 0}% of enrolled students have dropped out · View dropout list`} onClick={onOpenDropouts} />
+        <DashboardStatCard label="Conversion" value={`${conversion}%`} tone="purple" icon={<TrendingUp size={13} />} delta="Share of leads converted to students" />
+        <DashboardFeesCard collected={collected} due={due} students={summary?.students ?? students.length} />
       </div>
       <div className="two-col">
         <div className="card"><div className="card-head"><div><h3>Admissions funnel</h3><div className="sub">New Lead {"->"} Alumni, current scope</div></div></div><div className="card-body funnel-wrap">
           {funnelRows.map((item) => <div className="funnel-row" key={item.stage}><div className="flabel">{item.stage}</div><div className="funnel-bar-track"><div className="funnel-bar-fill" style={{ width: `${Math.max((item.count / maxCount) * 100, 6)}%` }}><span>{item.count}</span></div></div><div className="fval">{item.count} nos.</div></div>)}
+          <div className="funnel-row" style={{ borderTop: "1px solid var(--border)", marginTop: 8, paddingTop: 10 }}><div className="flabel">Dropouts</div><div className="funnel-bar-track" style={{ background: "#FEE2E2" }}><div className="funnel-bar-fill" style={{ width: `${Math.max(((dropoutRow?.count || summary?.dropoutStudents || 0) / maxCount) * 100, 6)}%`, background: "#E5484D" }}><span>{dropoutRow?.count ?? summary?.dropoutStudents ?? 0}</span></div></div><div className="fval">{dropoutRow?.count ?? summary?.dropoutStudents ?? 0} nos.</div></div>
         </div></div>
-        <div className="card"><div className="card-head"><div><h3>Performance by centre</h3><div className="sub">Share of enrolled students</div></div></div><div className="card-body chart-body">
+        <div className="card"><div className="card-head"><div><h3>Active students by centre</h3><div className="sub">Share of active students</div></div></div><div className="card-body chart-body">
           {(() => {
             const centreSlices: DonutSlice[] = centreStats.filter((item) => item.enrolled > 0).map((item, index) => ({ label: item.centre, value: item.enrolled, color: paletteColor(index) }));
             const totalEnrolled = centreSlices.reduce((sum, slice) => sum + slice.value, 0);
-            return <><DonutChart data={centreSlices} centerValue={String(totalEnrolled)} centerLabel="Enrolled" /><DonutLegend data={centreSlices} /></>;
+            return <><DonutChart data={centreSlices} centerValue={String(totalEnrolled)} centerLabel="Active" /><DonutLegend data={centreSlices} /></>;
           })()}
           {!centreStats.some((item) => item.enrolled > 0) && <div className="empty-state">No centre data</div>}
         </div></div>
@@ -7931,8 +8044,9 @@ function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenL
       <div className="two-col lower-grid">
         <RecentAdmissions students={students} />
         <LeadFollowUps leads={leads} onOpen={onOpenLead} />
-        <CollectionStatus students={students} />
+        <CollectionStatus collected={collected} due={due} collectionPercent={summary?.collectionPercent} studentsWithoutFeePlanOrPayment={summary?.studentsWithoutFeePlanOrPayment || 0} />
       </div>
+      {dropoutsOpen && <DropoutsModal students={dropouts} meta={dropoutMeta} dropoutBalance={dropoutBalance} onPage={onDropoutPage} onClose={onCloseDropouts} />}
     </>
   );
 }
@@ -7997,8 +8111,43 @@ function SalesCounsellorDashboardPanel({ leads, students, onOpenLead, onGoLeads,
   );
 }
 
-function MetricCard({ label, value, dot, delta, down = false, valueColor }: { label: string; value: string | number; dot: string; delta: string; down?: boolean; valueColor?: string }) {
-  return <div className="metric-card"><div className="m-label"><span className="m-dot" style={{ background: dot }} />{label}</div><div className="m-value" style={valueColor ? { color: valueColor } : undefined}>{value}</div><div className={`m-delta ${down ? "down" : "up"}`}>{delta}</div></div>;
+function MetricCard({ label, value, dot, delta, down = false, valueColor, onClick }: { label: string; value: string | number; dot: string; delta: string; down?: boolean; valueColor?: string; onClick?: () => void }) {
+  const content = <><div className="m-label"><span className="m-dot" style={{ background: dot }} />{label}</div><div className="m-value" style={valueColor ? { color: valueColor } : undefined}>{value}</div><div className={`m-delta ${down ? "down" : "up"}`}>{delta}</div></>;
+  return onClick
+    ? <div role="button" tabIndex={0} className="metric-card" onClick={onClick} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } }} style={{ textAlign: "left", cursor: "pointer" }}>{content}</div>
+    : <div className="metric-card">{content}</div>;
+}
+
+function DashboardStatCard({ label, value, tone, icon, delta, onClick }: { label: string; value: string | number; tone: "blue" | "green" | "rose" | "purple"; icon: ReactNode; delta: string; onClick?: () => void }) {
+  const cardClass = `dashboard-stat-card tone-${tone}${onClick ? " is-actionable" : ""}`;
+  const content = <>
+    <div className="dashboard-stat-head">
+      <div className="dashboard-stat-label"><span className="dashboard-stat-icon">{icon}</span>{label}</div>
+      {onClick && <span className="dashboard-stat-arrow" aria-hidden="true"><ArrowRight size={12} /></span>}
+    </div>
+    <div className="dashboard-stat-value">{value}</div>
+    <div className="dashboard-stat-delta">{delta}</div>
+  </>;
+  return onClick
+    ? <div role="button" tabIndex={0} aria-label={`${label}: ${value}. ${delta}`} className={cardClass} onClick={onClick} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } }}>{content}</div>
+    : <div className={cardClass}>{content}</div>;
+}
+
+function DashboardFeesCard({ collected, due, students }: { collected: number; due: number; students: number }) {
+  return <div className="dashboard-stat-card dashboard-fees-card">
+    <div className="dashboard-fees-title"><div className="dashboard-fees-heading" style={{ fontSize: 10.5, fontWeight: 700, color: "#43516d" }}><span className="dashboard-fees-icon"><BadgeIndianRupee size={13} /></span>Fee Collection</div><span style={{ borderRadius: 999 }}>{students} students</span></div>
+    <div className="dashboard-fees-values">
+      <div className="dashboard-fee-item">
+        <div className="dashboard-fee-label" style={{ fontSize: 10.5, fontWeight: 700, color: "#43516d" }}><span style={{ width: 6, height: 6, borderRadius: "50%", background: "#14B8A6", flex: "0 0 6px" }} />Collected</div>
+        <div className="dashboard-fee-value" style={{ fontSize: 21, fontWeight: 800 }}>{formatCurrency(collected)}</div>
+      </div>
+      <div className="dashboard-fee-item due">
+        <div className="dashboard-fee-label" style={{ fontSize: 10.5, fontWeight: 700, color: "#43516d" }}><span style={{ width: 6, height: 6, borderRadius: "50%", background: "#E5484D", flex: "0 0 6px" }} />Due</div>
+        <div className="dashboard-fee-value" style={{ fontSize: 21, fontWeight: 800, color: "#bd3540" }}>{formatCurrency(due)}</div>
+      </div>
+    </div>
+    <div className="dashboard-fees-note">Dropout payments remain collected · balances are excluded from due</div>
+  </div>;
 }
 
 function TeacherDashboardPanel({ batches, students, sessions, schedules, cancelledClassSlots, topicProgress, practicalRecords, analytics, analyticsStatus = "idle", user, googleCalendarStatus, calendarSyncing, onConnectCalendar, onDisconnectCalendar, onSyncCalendar, onOpenStudent, onOpenBatch }: { batches: Batch[]; students: Student[]; sessions: ClassSession[]; schedules: ClassSchedule[]; cancelledClassSlots: CancelledClassSlot[]; topicProgress: TopicProgress[]; practicalRecords: PracticalRecord[]; analytics: TeacherDashboardAnalytics | null; analyticsStatus?: "idle" | "loading" | "ready" | "error"; user: AdminUser | null; googleCalendarStatus: GoogleCalendarStatus | null; calendarSyncing: boolean; onConnectCalendar: () => void; onDisconnectCalendar: () => void; onSyncCalendar: () => void; onOpenStudent: (student: Student) => void; onOpenBatch: (batchId: string, sessionId?: string, tab?: AcademicTab) => void }) {
@@ -8239,18 +8388,49 @@ function LeadFollowUps({ leads, onOpen }: { leads: Lead[]; onOpen: (lead: Lead) 
   return <div className="card"><div className="card-head"><div><h3>Lead follow-ups</h3><div className="sub">Upcoming lead follow-up dates</div></div></div><div className="card-body row-list">{followUps.map((lead) => <button className="crow row-button" key={lead._id} onClick={() => onOpen(lead)}><div className="who"><span className="mini">{initials(lead.fullName)}</span><div><div className="nm">{lead.fullName}</div><div className="mt">{courseShortCode(lead.course)} - {formatDateTime(lead.nextFollowUp)}</div></div></div><span className={`tag ${followUpTagClass(lead.nextFollowUp)}`}>{followUpDueLabel(lead.nextFollowUp)}</span></button>)}{!followUps.length && <div className="empty-state">No lead follow-ups</div>}</div></div>;
 }
 
-function CollectionStatus({ students }: { students: Student[] }) {
-  const paid = students.reduce((sum, student) => sum + (student.paidAmount || 0), 0);
-  const due = students.reduce((sum, student) => sum + dueAmount(student), 0);
+function CollectionStatus({ collected, due, collectionPercent, studentsWithoutFeePlanOrPayment }: { collected: number; due: number; collectionPercent?: number; studentsWithoutFeePlanOrPayment: number }) {
   const slices: DonutSlice[] = [
-    { label: "Collected", value: paid, color: "#17A673" },
+    { label: "Collected", value: collected, color: "#17A673" },
     { label: "Due", value: due, color: "#E5484D" },
   ];
-  const collectedPct = paid + due > 0 ? Math.round((paid / (paid + due)) * 100) : 0;
-  return <div className="card"><div className="card-head"><div><h3>Collection status</h3><div className="sub">Paid vs due, this scope</div></div></div><div className="card-body chart-body">
+  const collectedPct = collectionPercent ?? (collected + due > 0 ? Math.round((collected / (collected + due)) * 100) : 0);
+  return <div className="card"><div className="card-head"><div><h3>Collection status</h3><div className="sub">Paid vs collectible due · {studentsWithoutFeePlanOrPayment} students have no fee plan or payment</div></div></div><div className="card-body chart-body">
     <DonutChart data={slices} centerValue={`${collectedPct}%`} centerLabel="Collected" />
     <DonutLegend data={slices} formatValue={formatCurrency} />
   </div></div>;
+}
+
+function DropoutsModal({ students, meta, dropoutBalance, onPage, onClose }: { students: DropoutRow[]; meta: PaginationMeta | null; dropoutBalance: number; onPage: (page: number) => void; onClose: () => void }) {
+  return (
+    <div className="modal-overlay show" onClick={onClose}>
+      <div className="modal" style={{ width: 1040, maxWidth: "calc(100vw - 24px)" }} onClick={(event) => event.stopPropagation()}>
+        <div className="modal-head">
+          <div><h3>Dropouts</h3><div className="cell-sub">{meta?.total || 0} students · Dropout balance (not collectible): {formatCurrency(dropoutBalance)}</div></div>
+          <button type="button" className="close-x" onClick={onClose} aria-label="Close dropout list">×</button>
+        </div>
+        <style>{`.dropouts-list-table{width:100%;table-layout:fixed}.dropouts-list-table th,.dropouts-list-table td{white-space:normal!important;overflow-wrap:anywhere}`}</style>
+        <div className="modal-body" style={{ overflowX: "hidden" }}>
+          <table className="settings-table dropouts-list-table">
+            <thead><tr><th>Name</th><th>Branch</th><th>Course</th><th>Enrolment date</th><th>Dropout date</th><th>Reason</th><th>Paid</th><th>Balance (not collectible)</th></tr></thead>
+            <tbody>{students.map((student) => (
+              <tr key={student._id}>
+                <td>{student.fullName}</td>
+                <td>{student.centre || "-"}</td>
+                <td>{courseShortCode(student.course)}</td>
+                <td>{student.enrolledAt ? formatDate(student.enrolledAt) : student.createdAt ? formatDate(student.createdAt) : "-"}</td>
+                <td>{student.dropoutDate ? formatDate(student.dropoutDate) : "-"}</td>
+                <td>{student.dropoutReason || "-"}</td>
+                <td>{formatCurrency(student.paidAmount || 0)}</td>
+                <td>{formatCurrency(student.dropoutBalance || 0)}</td>
+              </tr>
+            ))}{!students.length && <tr><td colSpan={8}><div className="empty-state">No dropouts in this scope and date range.</div></td></tr>}</tbody>
+          </table>
+          <Pager meta={meta} label="dropouts" onPage={onPage} />
+        </div>
+        <div className="modal-foot"><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
 }
 
 function InternshipPanel({ students, user, onPreviewPhoto, onReviewLogbook }: { students: Student[]; user: AdminUser | null; onPreviewPhoto: (student: Student, log: InternshipLog, photoType: "login" | "logout") => void; onReviewLogbook: (student: Student, entry: LogbookEntry, verified?: boolean, supervisorRemark?: string) => void }) {
@@ -8862,19 +9042,20 @@ function DropoutModal({
   onClose,
 }: {
   student: Student;
-  onConfirm: (reason: string, notes: string) => void;
+  onConfirm: (dropoutDate: string, reason: string, notes: string) => void;
   onClose: () => void;
 }) {
   const [reason, setReason] = useState(student.dropoutReason || "");
   const [notes, setNotes] = useState(student.dropoutNotes || "");
+  const [dropoutDate, setDropoutDate] = useState(student.dropoutDate ? dateInputValue(new Date(student.dropoutDate)) : dateInputValue());
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      toast.error("Dropout reason is mandatory");
+    if (!dropoutDate || !reason.trim() || !notes.trim()) {
+      toast.error("Dropout date, reason, and remarks are required");
       return;
     }
-    onConfirm(reason, notes);
+    onConfirm(dropoutDate, reason, notes);
   };
 
   return (
@@ -8889,6 +9070,11 @@ function DropoutModal({
             <p style={{ margin: 0, fontSize: "12.5px", color: "var(--text-700)", lineHeight: 1.45 }}>
               Select the reason for moving <strong>{student.fullName}</strong> to Dropout.
             </p>
+
+            <div className="field">
+              <RequiredLabel required>Dropout date</RequiredLabel>
+              <input type="date" value={dropoutDate} onChange={(event) => setDropoutDate(event.target.value)} required />
+            </div>
 
             <div className="field">
               <RequiredLabel required>Dropout reason</RequiredLabel>
@@ -8906,12 +9092,14 @@ function DropoutModal({
             </div>
 
             <div className="field">
-              <label>Dropout remarks</label>
+              <RequiredLabel required>Dropout remarks</RequiredLabel>
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional counsellor remarks..."
+                placeholder="Add remarks about the dropout..."
                 rows={3}
+                required
+                maxLength={1000}
               />
             </div>
           </div>
@@ -8930,7 +9118,7 @@ function DropoutModal({
   );
 }
 
-function StudentsPanel({ title, students, meta, batches = [], canAssign = false, canDelete = false, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers = [], onPage, onPatch, onDelete, onEdit, onOpen }: { title: string; students: Student[]; meta: PaginationMeta | null; batches?: Batch[]; canAssign?: boolean; canDelete?: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers?: Counsellor[]; onPage: (page: number) => void; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void }) {
+function StudentsPanel({ title, students, meta, batches = [], canAssign = false, canChangeStudentStatus = false, onChangeStudentStatus, canDelete = false, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers = [], onPage, onPatch, onDelete, onEdit, onOpen }: { title: string; students: Student[]; meta: PaginationMeta | null; batches?: Batch[]; canAssign?: boolean; canChangeStudentStatus?: boolean; onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed", dropout?: { dropoutDate: string; dropoutReason: string; dropoutNotes: string }) => Promise<void>; canDelete?: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers?: Counsellor[]; onPage: (page: number) => void; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -8955,7 +9143,7 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
   const normalized = search.trim().toLowerCase();
   const filteredStudents = students.filter((student) => {
     const matchesSearch = !normalized || [student.fullName, student.admissionNumber, student.phone, student.studentLocation, student.course, student.centre, student.batch, student.source].some((value) => String(value || "").toLowerCase().includes(normalized));
-    const matchesStatus = !statusFilter || normalizeStudentStatus(student.status) === statusFilter;
+    const matchesStatus = !statusFilter || enrollmentStatusFor(student) === statusFilter;
     const matchesSource = !sourceFilter || String(student.source || "Website").toLowerCase() === sourceFilter.toLowerCase();
     const matchesDeletion = !deletionOnlyFilter || student.deleteApproval?.status === "pending";
     return matchesSearch && matchesStatus && matchesSource && matchesDeletion;
@@ -8965,7 +9153,7 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
     <div className="students-prototype">
       <div className="filter-bar students-filter-bar">
         <input className="fbtn" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={title === "My candidates" ? "Search my candidates..." : "Search all candidates..."} />
-        {canAssign && <select className="fbtn" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option>{studentStatuses.map((status) => <option key={status} value={status}>{studentStatusLabel(status)}</option>)}</select>}
+        {canAssign && <select className="fbtn" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All student statuses</option>{enrollmentStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select>}
         <select className="fbtn" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
           <option value="">All sources</option>
           {availableSources.map((source) => (
@@ -8997,11 +9185,11 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
           </button>
         )}
         <div className="filter-spacer" />
-        <button className="btn btn-ghost" onClick={() => downloadExcelFile(["Candidate", "Admission No", "Admission Date", "Course", "Source", "Centre", "Batch", "Counsellor", "Caller", "Teacher", "Fee", "Paid", "Status", "Dropout Reason"], filteredStudents.map((student) => [student.fullName, student.admissionNumber || "-", student.createdAt ? formatDate(student.createdAt) : "-", student.course, student.source || "Website", student.centre, student.batch, student.counsellorName || student.counsellor || "-", student.callerName || "-", batchFacultyForStudent(student, batches) || "Unassigned", student.totalFee, student.paidAmount, studentStatusLabel(student.status), student.dropoutReason || "-"]), "imed-candidates")}><Download size={15} /> Download Excel</button>
+        <button className="btn btn-ghost" onClick={() => downloadExcelFile(["Candidate", "Admission No", "Admission Date", "Course", "Source", "Centre", "Batch", "Counsellor", "Caller", "Teacher", "Fee", "Paid", "Student Status", "Course Progress", "Dropout Reason", "Dropout Date", "Dropout Remarks"], filteredStudents.map((student) => [student.fullName, student.admissionNumber || "-", student.enrolledAt ? formatDate(student.enrolledAt) : student.createdAt ? formatDate(student.createdAt) : "-", student.course, student.source || "Website", student.centre, student.batch, student.counsellorName || student.counsellor || "-", student.callerName || "-", batchFacultyForStudent(student, batches) || "Unassigned", student.totalFee, student.paidAmount, enrollmentStatusFor(student), studentStatusLabel(student.status), student.dropoutReason || "-", student.dropoutDate ? formatDate(student.dropoutDate) : "-", student.dropoutNotes || "-"]), "imed-candidates")}><Download size={15} /> Download Excel</button>
       </div>
       <div className="card students-card">
         <div className="card-body students-table-body">
-          <StudentPrototypeTable students={filteredStudents} batches={batches} canAssign={canAssign} canDelete={canDelete} canApproveDelete={canApproveDelete} onReviewDelete={onReviewDelete} onViewDeleteStatus={onViewDeleteStatus} teachers={teachers} onPatch={onPatch} onDelete={onDelete} onEdit={onEdit} onOpen={onOpen} onPromptDropout={(st) => setDropoutStudentTarget(st)} />
+          <StudentPrototypeTable students={filteredStudents} batches={batches} canAssign={canAssign} canChangeStudentStatus={canChangeStudentStatus} onChangeStudentStatus={onChangeStudentStatus} canDelete={canDelete} canApproveDelete={canApproveDelete} onReviewDelete={onReviewDelete} onViewDeleteStatus={onViewDeleteStatus} teachers={teachers} onPatch={onPatch} onDelete={onDelete} onEdit={onEdit} onOpen={onOpen} onPromptDropout={(st) => setDropoutStudentTarget(st)} />
         </div>
         <Pager meta={meta} label="students" onPage={onPage} />
       </div>
@@ -9009,10 +9197,9 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
       {dropoutStudentTarget && (
         <DropoutModal
           student={dropoutStudentTarget}
-          onConfirm={(reason, notes) => {
-            onPatch(dropoutStudentTarget._id, { status: "Dropped", dropoutReason: reason, dropoutNotes: notes });
+          onConfirm={(dropoutDate, reason, notes) => {
+            void onChangeStudentStatus(dropoutStudentTarget._id, "Dropout", { dropoutDate, dropoutReason: reason, dropoutNotes: notes });
             setDropoutStudentTarget(null);
-            toast.success(`${dropoutStudentTarget.fullName} marked as Dropped Out`);
           }}
           onClose={() => setDropoutStudentTarget(null)}
         />
@@ -9021,11 +9208,11 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
   );
 }
 
-function StudentPrototypeTable({ students, batches, canAssign, canDelete, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers, onPatch, onDelete, onEdit, onOpen, onPromptDropout }: { students: Student[]; batches: Batch[]; canAssign: boolean; canDelete: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers: Counsellor[]; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void; onPromptDropout: (student: Student) => void }) {
+function StudentPrototypeTable({ students, batches, canAssign, canChangeStudentStatus, onChangeStudentStatus, canDelete, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers, onPatch, onDelete, onEdit, onOpen, onPromptDropout }: { students: Student[]; batches: Batch[]; canAssign: boolean; canChangeStudentStatus: boolean; onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed") => Promise<void>; canDelete: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers: Counsellor[]; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void; onPromptDropout: (student: Student) => void }) {
   return (
     <div className="table-wrap students-table-wrap">
       <table className="students-table">
-        <thead><tr><th>Candidate</th><th>Course</th><th>Source</th><th>Centre</th><th>Admission Date</th><th>Batch</th><th>Teacher</th><th>Fee</th><th>Paid</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Candidate</th><th>Course</th><th>Source</th><th>Centre</th><th>Admission Date</th><th>Batch</th><th>Teacher</th><th>Fee</th><th>Paid</th><th>Student Status</th><th /></tr></thead>
         <tbody>
           {students.map((student) => {
             const netFee = Math.max(1, (student.totalFee || 0) - (student.discountAmount || 0));
@@ -9070,33 +9257,15 @@ function StudentPrototypeTable({ students, batches, canAssign, canDelete, canApp
                 <td>{courseShortCode(student.course)}</td>
                 <td><span className="badge badge-gray">{student.source || "Website"}</span></td>
                 <td>{student.centre || "-"}</td>
-                <td className="mono" style={{ whiteSpace: "nowrap", fontSize: "12px" }}>{student.createdAt ? formatDate(student.createdAt) : "-"}</td>
+                <td className="mono" style={{ whiteSpace: "nowrap", fontSize: "12px" }}>{student.enrolledAt ? formatDate(student.enrolledAt) : student.createdAt ? formatDate(student.createdAt) : "-"}</td>
                 <td>{student.batch || <span className="cell-sub">Unassigned</span>}</td>
                 <td onClick={(event) => event.stopPropagation()}>{canAssign ? <select className="fbtn student-mini-select" value={displayTeacher} onChange={(event) => onPatch(student._id, { teacher: event.target.value })}><option value="">Unassigned</option>{!hasTeacherOption && <option value={displayTeacher}>{displayTeacher}</option>}{teachers.map((teacher) => <option key={teacher.email}>{teacher.name}</option>)}</select> : displayTeacher || "-"}</td>
                 <td className="mono">{formatCurrency(student.totalFee || 0)}</td>
                 <td><span className="progress-track"><span className="progress-fill" style={{ width: `${paidPct}%` }} /></span> <span className="cell-sub">{paidPct}%</span></td>
                 <td onClick={(event) => event.stopPropagation()}>
-                  <select
-                    className="fbtn student-mini-select"
-                    value={normalizeStudentStatus(student.status)}
-                    onChange={(event) => {
-                      const nextVal = event.target.value;
-                      if (nextVal === "Dropped") {
-                        onPromptDropout(student);
-                        return;
-                      }
-                      const reason = studentStatusBlockReason(student, nextVal);
-                      if (reason) {
-                        toast.error(reason);
-                        return;
-                      }
-                      onPatch(student._id, { status: nextVal });
-                    }}
-                  >
-                    {studentStatuses.map((status) => (
-                      <option key={status} value={status}>{studentStatusLabel(status)}</option>
-                    ))}
-                  </select>
+                  {canChangeStudentStatus ? <select aria-label="Student status" title="Student status and course progress" className="fbtn student-mini-select" value={studentStatusSelection(student)} onChange={(event) => {
+                    void applyStudentStatusSelection(student, event.target.value, onChangeStudentStatus, onPatch, () => onPromptDropout(student));
+                  }}>{studentStatuses.map((status) => <option key={status} value={status}>{studentStatusLabel(status)}</option>)}</select> : <span className={`badge ${enrollmentStatusFor(student) === "Dropout" ? "badge-red" : enrollmentStatusFor(student) === "Completed" ? "badge-green" : "badge-blue"}`}>{studentStatusLabel(studentStatusSelection(student))}</span>}
                 </td>
                 <td onClick={(event) => event.stopPropagation()}><div className="action-icons">
                   <button className="action-icon-btn" title="View" onClick={() => onOpen(student)}><Eye size={14} /></button>
@@ -16759,6 +16928,8 @@ function ProfilePanel({
   canManageCertificates,
   canManageInternships,
   canManageInventory,
+  canChangeStudentStatus,
+  onChangeStudentStatus,
   onIssueKit,
   centres,
   courses,
@@ -16807,6 +16978,8 @@ function ProfilePanel({
   canManageCertificates: boolean;
   canManageInternships: boolean;
   canManageInventory?: boolean;
+  canChangeStudentStatus: boolean;
+  onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed", dropout?: { dropoutDate: string; dropoutReason: string; dropoutNotes: string }) => Promise<void>;
   onIssueKit?: (student: Student) => void;
   centres: string[];
   courses: string[];
@@ -16864,8 +17037,6 @@ function ProfilePanel({
   const [editTotalFeeDraft, setEditTotalFeeDraft] = useState("0");
   const [editExpectedFeeDraft, setEditExpectedFeeDraft] = useState("0");
   const [editStatusDraft, setEditStatusDraft] = useState("");
-  const [editDropoutReasonDraft, setEditDropoutReasonDraft] = useState("");
-  const [editDropoutNotesDraft, setEditDropoutNotesDraft] = useState("");
   const [dropoutModalOpen, setDropoutModalOpen] = useState(false);
   const [internshipStartDraft, setInternshipStartDraft] = useState(dateInputValue());
   const [internshipEndDraft, setInternshipEndDraft] = useState(dateInputValueFromDuration(dateInputValue(), 3, "months"));
@@ -16902,8 +17073,6 @@ function ProfilePanel({
     setEditSourceDraft(profile?.type === "lead" ? (profile.data.source || "") : profile?.type === "student" ? (profile.data.source || "Website") : "");
     setEditBatchDraft(profile?.type === "student" ? profile.data.batch || "" : "");
     setEditStatusDraft(profile?.type === "student" ? normalizeStudentStatus(profile.data.status) : "");
-    setEditDropoutReasonDraft(profile?.type === "student" ? (profile.data.dropoutReason || "") : "");
-    setEditDropoutNotesDraft(profile?.type === "student" ? (profile.data.dropoutNotes || "") : "");
     const initCourseObj = allCourses.find((c) => [c.code, c.name].map((s) => String(s || "").toLowerCase()).includes(initCourse.toLowerCase()));
     const initCourseFee = initCourseObj ? feeWithGst(initCourseObj.fee || 0) : 0;
     setEditTotalFeeDraft(String(profile?.type === "student" ? (profile.data.totalFee || initCourseFee || 0) : 0));
@@ -17438,10 +17607,7 @@ function ProfilePanel({
       const nextStatus = String(editStatusDraft || form.status || student.status);
       const statusReason = studentStatusBlockReason({ ...student, totalFee, discountAmount, paidAmount }, nextStatus);
       if (statusReason) return toast.error(statusReason);
-      if (normalizeStudentStatus(nextStatus) === "Dropped") {
-        const reason = String(form.dropoutReason || editDropoutReasonDraft || "").trim();
-        if (!reason) return toast.error("Dropout reason is mandatory when marking a student as Dropped");
-      }
+      if (normalizeStudentStatus(nextStatus) === "Dropped") return toast.error("Use Student status to record a dropout");
       const updates: Partial<Student> = {
         fullName: String(form.fullName || ""),
         phone: String(form.phone || ""),
@@ -17458,10 +17624,6 @@ function ProfilePanel({
         batch: String(form.batch || ""),
         batchCommenceDate: String(form.batchCommenceDate || ""),
         status: nextStatus,
-        ...(normalizeStudentStatus(nextStatus) === "Dropped" ? {
-          dropoutReason: String(form.dropoutReason || editDropoutReasonDraft || ""),
-          dropoutNotes: String(form.dropoutNotes || editDropoutNotesDraft || ""),
-        } : {}),
         ...(canManageSettings ? { counsellor: String(form.counsellor || "") } : {}),
         ...(canAssignTeachers ? { teacher: String(form.teacher || "") } : {}),
       };
@@ -17540,43 +17702,14 @@ function ProfilePanel({
           {canManageSettings && <EditField name="counsellor" label="Counsellor" defaultValue={student.counsellor} />}
           {canAssignTeachers && <div className="field"><label>Teacher</label><select name="teacher" defaultValue={student.teacher || ""}><option value="">Unassigned</option>{teachers.map((teacher) => <option key={teacher.email}>{teacher.name}</option>)}</select></div>}
           <div className="field">
-            <label>Status</label>
+            <label>Course progress</label>
             <select name="status" value={editStatusDraft} onChange={(e) => setEditStatusDraft(e.target.value)}>
-              {studentStatuses.map((status) => (
+              {studentStatuses.filter((status) => status !== "Dropped" || normalizeStudentStatus(student.status) === "Dropped").map((status) => (
                 <option key={status} value={status}>{studentStatusLabel(status)}</option>
               ))}
             </select>
             <span className="field-help">Alumni is available only after fee clearance and certificate issue.</span>
           </div>
-
-          {normalizeStudentStatus(editStatusDraft) === "Dropped" && (
-            <>
-              <div className="field">
-                <RequiredLabel required>Dropout reason</RequiredLabel>
-                <select
-                  name="dropoutReason"
-                  value={editDropoutReasonDraft}
-                  onChange={(e) => setEditDropoutReasonDraft(e.target.value)}
-                  required
-                >
-                  <option value="" disabled>-- Select mandatory dropout reason --</option>
-                  {dropoutReasonOptions.map((reason) => (
-                    <option key={reason} value={reason}>{reason}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field full">
-                <label>Dropout notes</label>
-                <textarea
-                  name="dropoutNotes"
-                  value={editDropoutNotesDraft}
-                  onChange={(e) => setEditDropoutNotesDraft(e.target.value)}
-                  placeholder="Additional details regarding student dropout..."
-                  rows={2}
-                />
-              </div>
-            </>
-          )}
 
           {canManageFees && <>
             <EditField
@@ -17785,36 +17918,21 @@ function ProfilePanel({
           )}
 
           <div className="field drawer-notes">
-            <label>Status</label>
-            <select
-              value={normalizedStatus}
-              onChange={(event) => {
-                const nextVal = event.target.value;
-                if (nextVal === "Dropped") {
-                  setDropoutModalOpen(true);
-                  return;
-                }
-                const reason = studentStatusBlockReason(student, nextVal);
-                if (reason) {
-                  toast.error(reason);
-                  return;
-                }
-                onStudentPatch(student._id, { status: nextVal });
-              }}
-            >
-              {studentStatuses.map((status) => (
-                <option key={status} value={status}>{studentStatusLabel(status)}</option>
-              ))}
-            </select>
+            <label>Student status</label>
+            {canChangeStudentStatus ? <select aria-label="Student status and course progress" value={studentStatusSelection(student)} onChange={(event) => {
+              void applyStudentStatusSelection(student, event.target.value, onChangeStudentStatus, onStudentPatch, () => setDropoutModalOpen(true));
+            }}>{studentStatuses.map((status) => <option key={status} value={status}>{studentStatusLabel(status)}</option>)}</select> : <span className={`badge ${enrollmentStatusFor(student) === "Dropout" ? "badge-red" : enrollmentStatusFor(student) === "Completed" ? "badge-green" : "badge-blue"}`}>{studentStatusLabel(studentStatusSelection(student))}</span>}
+            {Boolean(student.studentStatusHistory?.length) && <div className="cell-sub" style={{ marginTop: 6 }}>
+              {student.studentStatusHistory!.slice(-5).reverse().map((entry, index) => <div key={`${entry.changedAt}-${index}`}>{entry.from} → {entry.to} · {entry.changedBy} · {formatDateTime(entry.changedAt)}{entry.dropoutReason ? ` · ${entry.dropoutReason}` : ""}</div>)}
+            </div>}
           </div>
 
           {dropoutModalOpen && (
             <DropoutModal
               student={student}
-              onConfirm={(reason, notes) => {
-                onStudentPatch(student._id, { status: "Dropped", dropoutReason: reason, dropoutNotes: notes });
+              onConfirm={(dropoutDate, reason, notes) => {
+                void onChangeStudentStatus(student._id, "Dropout", { dropoutDate, dropoutReason: reason, dropoutNotes: notes });
                 setDropoutModalOpen(false);
-                toast.success(`${student.fullName} recorded as Dropped Out`);
               }}
               onClose={() => setDropoutModalOpen(false)}
             />

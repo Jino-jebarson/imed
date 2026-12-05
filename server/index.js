@@ -72,6 +72,8 @@ const paymentReferenceMaxLength = 200;
 const kochiCourseOptions = ["AHAP", "GCA"];
 const leadFeedbackOptions = ["New", "Interested", "Qualified", "Follow-up", "RNR", "Not Interested", "Future Cohort", "On Hold", "Converted", "Lost", "Not Connected", "Busy Call later", "Invalid", "Junk"];
 const leadPriorityOptions = ["P0", "P1", "P2", "P3"];
+const studentEnrollmentStatuses = ["Active", "Dropout", "Completed"];
+const studentDropoutReasons = ["Financial", "Got a job", "Family or relocation", "Health", "Course not as expected", "Not reachable", "Other"];
 const leadStageOptions = ["New Lead", "Contacted", "Counselling", "Demo / Visit", "Admission", "Enrolled", "Alumni", "Lost", "RNR", "Not Interested", "Future Cohort"];
 const leadCreateStageOptions = ["New Lead", "Contacted", "Counselling", "Demo / Visit", "Admission", "Lost", "RNR", "Not Interested", "Future Cohort"];
 const npsTouchpoints = ["mid_course", "post_classroom", "post_internship"];
@@ -356,6 +358,18 @@ const studentFeedbackSchema = new mongoose.Schema({
   at: { type: Date, default: Date.now },
 }, { _id: false });
 
+const studentStatusHistorySchema = new mongoose.Schema({
+  from: { type: String, enum: studentEnrollmentStatuses, required: true },
+  to: { type: String, enum: studentEnrollmentStatuses, required: true },
+  dropoutDate: { type: Date },
+  dropoutReason: { type: String, enum: [...studentDropoutReasons, ""] },
+  remarks: { type: String, default: "", trim: true },
+  changedBy: { type: String, required: true },
+  changedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminUser" },
+  changedByRole: { type: String, default: "" },
+  changedAt: { type: Date, default: Date.now },
+}, { _id: false });
+
 const studentSchema = new mongoose.Schema({
   leadId: { type: mongoose.Schema.Types.ObjectId, ref: "Lead" },
   source: { type: String, default: "Website" },
@@ -375,6 +389,9 @@ const studentSchema = new mongoose.Schema({
   teacher: { type: String, default: "Unassigned" },
   batch: { type: String, default: "" },
   batchCommenceDate: { type: Date },
+  enrolledAt: { type: Date, default: Date.now },
+  studentStatus: { type: String, enum: studentEnrollmentStatuses, default: "Active", index: true },
+  studentStatusHistory: [studentStatusHistorySchema],
   admissionNumber: { type: String, default: "" },
   lmsAccessEnabled: { type: Boolean, default: false },
   lmsAccessGeneratedAt: { type: Date },
@@ -785,6 +802,36 @@ async function seedBaseData() {
   ])));
 }
 
+async function migrateStudentEnrollmentStatuses() {
+  const needsBackfill = await Student.find({
+    $or: [
+      { studentStatus: { $nin: studentEnrollmentStatuses } },
+      { enrolledAt: { $exists: false } },
+      { enrolledAt: null },
+    ],
+  })
+    .select("_id status createdAt enrolledAt")
+    .lean();
+  if (!needsBackfill.length) return;
+  const operations = needsBackfill.map((student) => {
+    const legacyStatus = String(student.status || "");
+    const studentStatus = studentEnrollmentStatuses.includes(student.studentStatus)
+      ? student.studentStatus
+      : ["Dropped", "Dropout"].includes(legacyStatus)
+        ? "Dropout"
+        : ["Course Completed", "Alumni", "Placed"].includes(legacyStatus)
+          ? "Completed"
+          : "Active";
+    return {
+      updateOne: {
+        filter: { _id: student._id },
+        update: { $set: { studentStatus, enrolledAt: student.enrolledAt || student.createdAt || new Date() } },
+      },
+    };
+  });
+  await Student.bulkWrite(operations, { ordered: false });
+}
+
 function signToken(user) {
   return jwt.sign({ id: user._id.toString(), email: user.email, name: user.name, role: user.role, franchiseId: user.franchiseId?.toString() || "" }, jwtSecret, { expiresIn: "7d" });
 }
@@ -1080,6 +1127,10 @@ function canManageStudentLmsAccess(user) {
 
 function canRequestStudentDeletion(user) {
   return isHeadAdmin(user) || isFranchiseSuperAdmin(user) || isOperationsAccount(user);
+}
+
+function canChangeStudentEnrollmentStatus(user) {
+  return ["superadmin", "center_admin", "admin", "branch_admin_counsellor"].includes(user?.role);
 }
 
 // Determines if a candidate's branch setup is multi-branch or single branch
@@ -1453,6 +1504,24 @@ function dateFilter(query = {}) {
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
   return { createdAt: { $gte: start, $lt: end } };
+}
+
+function enrollmentDateCondition(query = {}) {
+  const range = dateFilter(query).createdAt;
+  if (!range) return null;
+  return {
+    $or: [
+      { enrolledAt: range },
+      { $and: [{ $or: [{ enrolledAt: { $exists: false } }, { enrolledAt: null }] }, { createdAt: range }] },
+    ],
+  };
+}
+
+async function dashboardStudentFilter(req) {
+  const filter = await scopedDataFilter(req, req.query);
+  const enrollmentCondition = enrollmentDateCondition(req.query);
+  if (enrollmentCondition) addAndCondition(filter, enrollmentCondition);
+  return filter;
 }
 
 function attendanceDate(value = "") {
@@ -2240,57 +2309,106 @@ app.get("/api/admin/geo-location", async (req, res) => {
 
 app.get("/api/admin/dashboard/summary", requireAuth, async (req, res) => {
   const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
-  const studentFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
-
-  const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
-
-  const [leadsThisMonth, totalLeads, enrolled, training, placed, lost, students, revenueAgg, pendingAgg] = await Promise.all([
-    Lead.countDocuments(leadFilter.createdAt ? leadFilter : { ...leadFilter, createdAt: { $gte: startOfMonth } }),
+  const studentFilter = await dashboardStudentFilter(req);
+  const studentScopeFilter = await scopedDataFilter(req, req.query);
+  const leadIdsInPeriod = await Lead.distinct("_id", leadFilter);
+  const [totalLeads, activeLeads, activeStudents, dropoutStudents, completedStudents, training, lost, students, collectionAgg, studentsWithoutFeePlanOrPayment, convertedLeadIds] = await Promise.all([
     Lead.countDocuments(leadFilter),
-    Lead.countDocuments({ ...leadFilter, stage: "Enrolled" }),
+    Lead.countDocuments({ ...leadFilter, stage: { $nin: ["Enrolled", "Alumni", "Lost", "Dropped", "Not Interested"] } }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Active" }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Dropout" }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Completed" }),
     Student.countDocuments({ ...studentFilter, status: { $in: ["Admission", "Admission Completed", "Fees Decided", "Fees Collected", "Active Student", "In Training"] } }),
-    Student.countDocuments({ ...studentFilter, status: { $in: ["Course Completed", "Alumni", "Placed"] } }),
     Lead.countDocuments({ ...leadFilter, stage: "Lost" }),
     Student.countDocuments(studentFilter),
-    Student.aggregate([{ $match: studentFilter }, { $group: { _id: null, total: { $sum: "$paidAmount" } } }]),
-    Student.aggregate([{ $match: studentFilter }, { $group: { _id: null, total: { $sum: { $max: [{ $subtract: [{ $subtract: ["$totalFee", { $ifNull: ["$discountAmount", 0] }] }, "$paidAmount"] }, 0] } } } }]),
+    Student.aggregate([
+      { $match: studentFilter },
+      { $addFields: { _studentStatus: { $ifNull: ["$studentStatus", "Active"] } } },
+      { $group: {
+        _id: null,
+        collected: { $sum: { $ifNull: ["$paidAmount", 0] } },
+        collectibleDue: { $sum: { $cond: [
+          { $ne: ["$_studentStatus", "Dropout"] },
+          { $max: [{ $subtract: [{ $subtract: [{ $ifNull: ["$totalFee", 0] }, { $ifNull: ["$discountAmount", 0] }] }, { $ifNull: ["$paidAmount", 0] }] }, 0] },
+          0,
+        ] } },
+        dropoutBalance: { $sum: { $cond: [
+          { $eq: ["$_studentStatus", "Dropout"] },
+          { $max: [{ $subtract: [{ $subtract: [{ $ifNull: ["$totalFee", 0] }, { $ifNull: ["$discountAmount", 0] }] }, { $ifNull: ["$paidAmount", 0] }] }, 0] },
+          0,
+        ] } },
+      } },
+    ]),
+    Student.countDocuments({ ...studentFilter, $expr: { $and: [
+      { $lte: [{ $subtract: [{ $ifNull: ["$totalFee", 0] }, { $ifNull: ["$discountAmount", 0] }] }, 0] },
+      { $lte: [{ $ifNull: ["$paidAmount", 0] }, 0] },
+      { $eq: [{ $size: { $ifNull: ["$payments", []] } }, 0] },
+      { $eq: [{ $ifNull: ["$admissionPaymentMode", ""] }, ""] },
+      { $lte: [{ $ifNull: ["$feeApproval.requestedFee", 0] }, 0] },
+    ] } }),
+    leadIdsInPeriod.length
+      ? Student.distinct("leadId", { ...studentScopeFilter, leadId: { $in: leadIdsInPeriod } })
+      : Promise.resolve([]),
   ]);
 
-  const conversion = totalLeads ? Math.round(((enrolled + placed) / totalLeads) * 100) : 0;
-  res.json({ ok: true, data: { leadsThisMonth, totalLeads, enrolled, training, placed, lost, students, conversion, revenue: revenueAgg[0]?.total || 0, pending: pendingAgg[0]?.total || 0 } });
+  const enrolled = activeStudents + dropoutStudents + completedStudents;
+  const conversion = totalLeads ? Math.round((convertedLeadIds.length / totalLeads) * 100) : 0;
+  const collection = collectionAgg[0] || { collected: 0, collectibleDue: 0, dropoutBalance: 0 };
+  const collectionPercent = collection.collected + collection.collectibleDue > 0
+    ? Math.round((collection.collected / (collection.collected + collection.collectibleDue)) * 100)
+    : 0;
+  res.json({ ok: true, data: {
+    leadsThisMonth: activeLeads,
+    activeLeads,
+    totalLeads,
+    enrolled,
+    activeStudents,
+    dropoutStudents,
+    dropoutRate: enrolled ? Number(((dropoutStudents / enrolled) * 100).toFixed(1)) : 0,
+    completedStudents,
+    training,
+    placed: completedStudents,
+    lost,
+    students,
+    studentsWithoutFeePlanOrPayment,
+    conversion,
+    revenue: collection.collected || 0,
+    pending: collection.collectibleDue || 0,
+    dropoutBalance: collection.dropoutBalance || 0,
+    collectionPercent,
+  } });
 });
 
 app.get("/api/admin/dashboard/funnel", requireAuth, async (req, res) => {
   const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
-  const studentFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
+  const studentFilter = await dashboardStudentFilter(req);
 
   const allStages = ["New Lead", "Contacted", "Counselling", "Demo / Visit", "Admission", "Enrolled", "Alumni"];
   const leadGroups = await Lead.aggregate([{ $match: leadFilter }, { $group: { _id: "$stage", count: { $sum: 1 } } }]);
-  const [studentTraining, studentCompleted, studentAlumni] = await Promise.all([
+  const [studentTraining, activeStudents, dropoutStudents, studentCompleted] = await Promise.all([
     Student.countDocuments({ ...studentFilter, status: { $in: ["Fees Decided", "Fees Collected", "Active Student", "In Training"] } }),
-    Student.countDocuments({ ...studentFilter, status: "Course Completed" }),
-    Student.countDocuments({ ...studentFilter, status: "Alumni" }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Active" }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Dropout" }),
+    Student.countDocuments({ ...studentFilter, studentStatus: "Completed" }),
   ]);
   const data = allStages.map((stage) => {
-    if (stage === "Active Student") return { stage, count: studentTraining };
-    if (stage === "Course Completed") return { stage, count: studentCompleted };
-    if (stage === "Alumni") return { stage, count: studentAlumni };
+    if (stage === "Enrolled") return { stage, count: activeStudents };
+    if (stage === "Alumni") return { stage, count: studentCompleted };
     return { stage, count: leadGroups.find((item) => item._id === stage)?.count || 0 };
   });
-  res.json({ ok: true, data });
+  res.json({ ok: true, data: [...data, { stage: "Dropout", count: dropoutStudents }], trainingCount: studentTraining });
 });
 
 app.get("/api/admin/dashboard/centres", requireAuth, async (req, res) => {
   const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
-  const studentFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
+  const studentFilter = await dashboardStudentFilter(req);
   if (!leadFilter.centre) leadFilter.centre = { $nin: ["", null] };
   if (!studentFilter.centre) studentFilter.centre = { $nin: ["", null] };
   const [leadGroups, studentGroups] = await Promise.all([
     Lead.aggregate([{ $match: leadFilter }, { $group: { _id: "$centre", leads: { $sum: 1 } } }]),
     Student.aggregate([
       { $match: studentFilter },
+      { $match: { studentStatus: "Active" } },
       { $group: { _id: "$centre", enrolled: { $sum: 1 } } },
       { $match: { enrolled: { $gt: 0 } } },
       { $sort: { enrolled: -1 } },
@@ -2299,9 +2417,48 @@ app.get("/api/admin/dashboard/centres", requireAuth, async (req, res) => {
   const leadCounts = new Map(leadGroups.map((item) => [item._id || "Unassigned", item.leads]));
   const data = studentGroups.map((item) => {
     const centre = item._id || "Unassigned";
-    return { _id: centre, leads: leadCounts.get(centre) || item.enrolled, enrolled: item.enrolled };
+    return { _id: centre, leads: leadCounts.get(centre) || 0, enrolled: item.enrolled };
   });
   res.json({ ok: true, data: data.map((item) => ({ centre: item._id || "Unassigned", leads: item.leads, enrolled: item.enrolled })) });
+});
+
+app.get("/api/admin/dashboard/dropouts", requireAuth, async (req, res) => {
+  const filter = await dashboardStudentFilter(req);
+  if (isCounsellorAccount(req.user)) filter.counsellor = req.user.name;
+  if (isTeacherAccount(req.user)) {
+    const teacherScope = await teacherAcademicBatchScope(req.user);
+    addAndCondition(filter, { $or: [{ teacher: req.user.name }, { batch: { $in: teacherScope.batchNames } }] });
+  }
+  filter.studentStatus = "Dropout";
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  const [total, students, balanceAgg] = await Promise.all([
+    Student.countDocuments(filter),
+    Student.find(filter).select("fullName course centre admissionNumber enrolledAt createdAt dropoutDate dropoutReason dropoutNotes totalFee discountAmount paidAmount").sort({ dropoutDate: -1, updatedAt: -1 }).skip(skip).limit(limit).lean(),
+    Student.aggregate([
+      { $match: filter },
+      {
+        $addFields: {
+          _dropoutBalance: {
+            $max: [
+              {
+                $subtract: [
+                  { $subtract: [{ $ifNull: ["$totalFee", 0] }, { $ifNull: ["$discountAmount", 0] }] },
+                  { $ifNull: ["$paidAmount", 0] },
+                ],
+              },
+              0,
+            ],
+          },
+        },
+      },
+      { $group: { _id: null, total: { $sum: "$_dropoutBalance" } } },
+    ]),
+  ]);
+  res.json({ ok: true, data: students.map((student) => ({
+    ...student,
+    enrolledAt: student.enrolledAt || student.createdAt,
+    dropoutBalance: Math.max(0, Number(student.totalFee || 0) - Number(student.discountAmount || 0) - Number(student.paidAmount || 0)),
+  })), meta: paginationMeta(total, page, limit), dropoutBalance: balanceAgg[0]?.total || 0 });
 });
 
 app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
@@ -4168,7 +4325,73 @@ app.get("/api/admin/students/:id", requireAuth, async (req, res) => {
   }
 });
 
+app.patch("/api/admin/students/:id/enrollment-status", requireAuth, async (req, res) => {
+  if (!canChangeStudentEnrollmentStatus(req.user)) return sendError(res, 403, "Only admin and centre head accounts can change student status");
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid student ID");
+  const student = await Student.findById(req.params.id);
+  if (!student) return sendError(res, 404, "Student not found");
+  if (!(await canAccessRecord(req, student))) return sendError(res, 403, "You can access only permitted records");
+
+  const nextStatus = String(req.body?.studentStatus || "").trim();
+  if (!studentEnrollmentStatuses.includes(nextStatus)) return sendError(res, 400, "Choose Active, Dropout, or Completed");
+  if (nextStatus === "Dropout") {
+    const rawDropoutDate = String(req.body?.dropoutDate || "").trim();
+    const dropoutDate = attendanceDate(rawDropoutDate);
+    const dropoutReason = String(req.body?.dropoutReason || "").trim();
+    const dropoutNotes = String(req.body?.dropoutNotes || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDropoutDate) || !dropoutDate || sessionDateKey(dropoutDate) !== rawDropoutDate) return sendError(res, 400, "Enter a valid dropout date");
+    if (!studentDropoutReasons.includes(dropoutReason)) return sendError(res, 400, "Choose a valid dropout reason");
+    if (!dropoutNotes) return sendError(res, 400, "Dropout remarks are required");
+    if (dropoutNotes.length > 1000) return sendError(res, 400, "Dropout remarks cannot exceed 1000 characters");
+    student.dropoutDate = dropoutDate;
+    student.dropoutReason = dropoutReason;
+    student.dropoutNotes = dropoutNotes;
+  } else {
+    student.dropoutDate = undefined;
+    student.dropoutReason = "";
+    student.dropoutNotes = "";
+  }
+
+  const previousStatus = student.studentStatus || (["Dropped", "Dropout"].includes(student.status) ? "Dropout" : ["Course Completed", "Alumni", "Placed"].includes(student.status) ? "Completed" : "Active");
+  if (nextStatus !== previousStatus || nextStatus === "Dropout") {
+    student.studentStatusHistory.push({
+      from: previousStatus,
+      to: nextStatus,
+      ...(nextStatus === "Dropout" ? { dropoutDate: student.dropoutDate, dropoutReason: student.dropoutReason, remarks: student.dropoutNotes } : {}),
+      changedBy: req.user.name || req.user.email || "Admin",
+      changedByUserId: req.user._id,
+      changedByRole: req.user.role || "",
+      changedAt: new Date(),
+    });
+    student.activities.push({
+      type: "student_status",
+      message: `Student status changed from ${previousStatus} to ${nextStatus}`,
+      by: req.user.name || "Admin",
+      at: new Date(),
+    });
+  }
+  student.studentStatus = nextStatus;
+  if (nextStatus === "Dropout") student.status = "Dropped";
+  else if (nextStatus === "Completed") student.status = "Course Completed";
+  else if (nextStatus === "Active" && ["Dropped", "Dropout", "Course Completed", "Alumni", "Placed"].includes(student.status)) student.status = "Active Student";
+  await student.save();
+  if (student.leadId && nextStatus !== "Dropout") {
+    const leadStage = nextStatus === "Completed" ? "Alumni" : "Enrolled";
+    await Lead.findByIdAndUpdate(student.leadId, {
+      $set: { stage: leadStage },
+      $push: { activities: { type: "stage", message: `Student status changed to ${nextStatus}; lead stage synced to ${leadStage}`, by: req.user.name || "Admin", at: new Date() } },
+    });
+  }
+  res.json({ ok: true, data: await studentAdminWithInternshipResponse(student) });
+});
+
 app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
+  if (Object.prototype.hasOwnProperty.call(req.body || {}, "studentStatus")) {
+    return sendError(res, 400, "Use the enrollment status workflow to change student status");
+  }
+  if (["dropoutDate", "dropoutReason", "dropoutNotes"].some((field) => Object.prototype.hasOwnProperty.call(req.body || {}, field)) || req.body?.status === "Dropped") {
+    return sendError(res, 400, "Use the audited student status workflow to record a dropout");
+  }
   const allowedStudentUpdates = (({ fullName, phone, parentMobile, email, governmentProof, highestQualificationCertificate, source, studentLocation, centre, course, counsellor, counsellorName, callerName, teacher, batch, batchCommenceDate, admissionNumber, admissionPaymentMode, admissionUpfrontAmount, discountAmount, feeApproval, status, dropoutReason, dropoutDate, dropoutNotes, totalFee, paidAmount, emiEnabled, emiMonths, emiAmount, nextEmiDate, placementStatus, placementCompany, placementRole, placementJoiningDate, placementSalary, placementHrContact, placementOfferLetterUrl, placementRemarks, testimonialText, testimonialVideoUrl, testimonialRating, testimonialApproved, referralName, referralPhone, referralStatus, refereeName, refereePhone, referralAmount, referralSettlement, certificateNumber, certificateIssuedAt, certificateStatus }) => ({ fullName, phone, parentMobile, email, governmentProof, highestQualificationCertificate, source, studentLocation, centre, course, counsellor, counsellorName, callerName, teacher, batch, batchCommenceDate, admissionNumber, admissionPaymentMode, admissionUpfrontAmount, discountAmount, feeApproval, status, dropoutReason, dropoutDate, dropoutNotes, totalFee, paidAmount, emiEnabled, emiMonths, emiAmount, nextEmiDate, placementStatus, placementCompany, placementRole, placementJoiningDate, placementSalary, placementHrContact, placementOfferLetterUrl, placementRemarks, testimonialText, testimonialVideoUrl, testimonialRating, testimonialApproved, referralName, referralPhone, referralStatus, refereeName, refereePhone, referralAmount, referralSettlement, certificateNumber, certificateIssuedAt, certificateStatus }))(req.body || {});
   Object.keys(allowedStudentUpdates).forEach((key) => allowedStudentUpdates[key] === undefined && delete allowedStudentUpdates[key]);
   const feeFields = ["admissionPaymentMode", "admissionUpfrontAmount", "discountAmount", "totalFee", "paidAmount", "emiEnabled", "emiMonths", "emiAmount", "nextEmiDate"];
@@ -4704,7 +4927,7 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
   if (course && course !== "all") baseFilter.course = course;
 
   const students = await Student.find(baseFilter)
-    .select("fullName phone admissionNumber centre course status totalFee paidAmount discountAmount admissionPaymentMode admissionFinalizedAt admissionFinalizedBy payments createdAt")
+    .select("fullName phone admissionNumber centre course status studentStatus totalFee paidAmount discountAmount admissionPaymentMode admissionFinalizedAt admissionFinalizedBy payments createdAt")
     .lean();
 
   let todayTotal = 0;
@@ -4853,8 +5076,12 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
     ? Number((((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100).toFixed(1))
     : (thisMonthTotal > 0 ? 100 : 0);
 
-  const totalBilled = students.reduce((sum, s) => sum + Math.max(0, Number(s.totalFee || 0) - Number(s.discountAmount || 0)), 0);
-  const totalDue = Math.max(0, totalBilled - allTimeTotal);
+  const collectibleStudents = students.filter((student) =>
+    student.studentStatus !== "Dropout" && !["Dropout", "Dropped"].includes(student.status));
+  const totalBilled = collectibleStudents.reduce((sum, student) =>
+    sum + Math.max(0, Number(student.totalFee || 0) - Number(student.discountAmount || 0)), 0);
+  const totalDue = collectibleStudents.reduce((sum, student) =>
+    sum + Math.max(0, Number(student.totalFee || 0) - Number(student.discountAmount || 0) - Number(student.paidAmount || 0)), 0);
 
   allPaymentsList.sort((a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime());
 
@@ -7401,6 +7628,7 @@ app.use((error, _req, res, _next) => {
 mongoose.connect(mongoUri)
   .then(async () => {
     await seedBaseData();
+    await migrateStudentEnrollmentStatuses();
     app.listen(port, () => console.log(`iMED CRM API running on http://localhost:${port}`));
   })
   .catch((error) => {
