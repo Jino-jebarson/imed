@@ -19,7 +19,7 @@ type InternshipLog = { _id: string; date: string; loginAt?: string; logoutAt?: s
 type LogbookEntry = { _id: string; date: string; departmentArea: string; activitiesPerformed: string; keyLearnings: string; challenges?: string; supervisorRemark?: string; verified?: boolean; verifiedBy?: string; verifiedAt?: string; createdAt?: string };
 type NpsTouchpoint = "mid_course" | "post_classroom" | "post_internship";
 type NpsResponse = { _id?: string; touchpoint: NpsTouchpoint; label?: string; npsScore: number; npsCategory?: string; attrTeachingQuality?: number; attrContentRelevance?: number; attrPracticalTraining?: number; attrSupportInfra?: number; attrPlacementAssistance?: number; openFeedback?: string; submittedAt?: string };
-type NpsEligibilityItem = { touchpoint: NpsTouchpoint; label: string; eligible: boolean; submitted: boolean; required: boolean; reason?: string; availableSince?: string; response?: NpsResponse | null };
+type NpsEligibilityItem = { touchpoint: NpsTouchpoint; label: string; eligible: boolean; submitted: boolean; waived?: boolean; waiverReason?: string; required: boolean; reason?: string; availableSince?: string; response?: NpsResponse | null };
 type NpsState = { pending?: NpsEligibilityItem | null; items?: NpsEligibilityItem[] };
 type LmsData = { student: Student; batch?: Batch | null; phase: string; summary: { attendanceHeld: number; attended: number; attendancePercent: number; topicTotal: number; coveredTopics: number; topicPercent: number; practicalTotal: number; completedPracticals: number; practicalPercent: number; nextClass?: ClassSession | null }; sessions: ClassSession[]; attendance: Attendance[]; topics: Topic[]; practicals: Practical[]; studyNotes: StudyNote[]; internship?: Internship | null; internshipLogs: InternshipLog[]; logbookEntries: LogbookEntry[]; nps?: NpsState; npsResponses?: NpsResponse[] };
 type PaginationMeta = { total?: number; page?: number; limit?: number; pages?: number; totalPages?: number };
@@ -885,7 +885,7 @@ function NpsHistory({ data }: { data: LmsData }) {
       <section className="slms-card">
         <div className="slms-card-head"><div><h2>Feedback status</h2><p>Survey checkpoints</p></div></div>
         <div className="slms-list">
-          {items.map((item) => <div className="slms-row compact" key={item.touchpoint}><div><b>{item.label}</b><p>{item.submitted ? "Completed" : item.reason}</p></div><StatusPill value={item.submitted ? "Done" : item.required ? "Required" : "Awaiting"} /></div>)}
+          {items.map((item) => <div className="slms-row compact" key={item.touchpoint}><div><b>{item.label}</b><p>{item.submitted ? "Completed" : item.waived ? item.waiverReason || "Waived by admin" : item.reason}</p></div><StatusPill value={item.submitted ? "Done" : item.waived ? "Waived" : item.required ? "Required" : "Awaiting"} /></div>)}
         </div>
       </section>
     </div>

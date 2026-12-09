@@ -6,6 +6,10 @@ import { Toaster, toast } from "sonner";
 import { Area, AreaChart, Cell, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Sector, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { FiUpload, FiRefreshCw, FiEye } from "react-icons/fi";
 import IMedCertificate from "./IMedCertificate";
+import SantaSleigh from "./santa-sleigh.png";
+import SantaSleighWave from "./santa-sleigh-wave.png";
+import WinterMountain from "./winter-mountain.png";
+import HolidayGifts from "./holiday-gifts.png";
 import {
   Activity,
   AlertCircle,
@@ -32,6 +36,7 @@ import {
   CloudLightning,
   CloudRain,
   CloudSun,
+  Compass,
   Copy,
   CreditCard,
   Download,
@@ -154,14 +159,14 @@ const defaultBillingEntity = {
 };
 
 type PaginationMeta = { page: number; limit: number; total: number; pages: number; hasPrev: boolean; hasNext: boolean };
-type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string; cancelledSlots?: CancelledClassSlot[]; dropoutBalance?: number };
+type ApiResult<T> = { ok: boolean; data?: T; meta?: PaginationMeta; attentionCheck?: { answered: number; passed: number; needsReview: number; passRate: number }; message?: string; token?: string; user?: AdminUser; temporaryPassword?: string; cancelledSlots?: CancelledClassSlot[]; dropoutBalance?: number };
 type AdminUser = { name: string; email: string; role: string; franchiseId?: string; googleCalendarConnected?: boolean; googleCalendarEmail?: string };
 type GoogleCalendarStatus = { configured: boolean; connected: boolean; email?: string };
 type TeacherClassAdminContact = { name: string; username: string; role: string };
 type DocumentFile = { originalName?: string; storedName?: string; mimeType?: string; size?: number; uploadedAt?: string };
 type LeadFollowUp = { type?: string; status?: string; scheduledAt?: string; note?: string; by?: string; createdAt?: string };
 type LeadActivity = { type: string; message: string; by?: string; at?: string };
-type Lead = { _id: string; fullName: string; phone: string; parentMobile?: string; email?: string; governmentProof?: DocumentFile; highestQualificationCertificate?: DocumentFile; source?: string; counsellorName?: string; scholarName?: string; refereeName?: string; referralAmount?: number; centre?: string; franchiseId?: string; course?: string; counsellor?: string; stage: string; priority?: string; leadFeedback?: string; city?: string; studentLocation?: string; expectedFee?: number; nextFollowUp?: string; followUps?: LeadFollowUp[]; notes?: string; activities?: LeadActivity[]; ipAddress?: string; userAgent?: string; isSuspectedConsultancy?: boolean; consultancyFlagReason?: string; assignedAt?: string; assignedBy?: string; createdAt?: string; updatedAt?: string };
+type Lead = { _id: string; fullName: string; phone: string; parentMobile?: string; email?: string; governmentProof?: DocumentFile; highestQualificationCertificate?: DocumentFile; source?: string; counsellorName?: string; scholarName?: string; refereeName?: string; referralAmount?: number; centre?: string; franchiseId?: string; course?: string; counsellor?: string; stage: string; priority?: string; leadFeedback?: string; city?: string; studentLocation?: string; expectedFee?: number; nextFollowUp?: string; followUps?: LeadFollowUp[]; notes?: string; activities?: LeadActivity[]; ipAddress?: string; userAgent?: string; isSuspectedConsultancy?: boolean; consultancyFlagReason?: string; isCareerCompass?: boolean; careerCompass?: { college?: string; degree?: string; subject?: string; consentedAt?: string; consentVersion?: string; marketingUpdates?: boolean; reportId?: string; results?: { completedAt?: string; answers?: Record<string, unknown>; answerDetails?: { id: string; kind?: string; question: string; answer: string; value: unknown }[]; scores?: Record<string, unknown> } }; assignedAt?: string; assignedBy?: string; createdAt?: string; updatedAt?: string };
 type CashDeposit = {
   _id?: string;
   amount?: number;
@@ -353,7 +358,7 @@ type ReferralSummary = {
   awaitingFeeCount: number;
 };
 
-type Student = { _id: string; leadId?: string; source?: string; fullName: string; phone: string; parentMobile?: string; email?: string; studentLocation?: string; centre?: string; franchiseId?: string; course?: string; counsellor?: string; counsellorName?: string; callerName?: string; teacher?: string; batch?: string; batchCommenceDate?: string; enrolledAt?: string; studentStatus?: "Active" | "Dropout" | "Completed"; studentStatusHistory?: { from: string; to: string; changedBy: string; changedAt: string; dropoutDate?: string; dropoutReason?: string; remarks?: string }[]; status: string; dropoutReason?: string; dropoutDate?: string | Date; dropoutNotes?: string; totalFee?: number; paidAmount?: number; admissionNumber?: string; lmsAccessEnabled?: boolean; lmsAccessGeneratedAt?: string; lmsAccessGeneratedBy?: string; admissionPaymentMode?: string; admissionUpfrontAmount?: number; admissionFinalizedAt?: string; admissionFinalizedBy?: string; discountAmount?: number; feeApproval?: FeeApprovalRecord; deleteApproval?: DeleteApprovalRecord; emiEnabled?: boolean; emiMonths?: number; emiAmount?: number; nextEmiDate?: string; certificateNumber?: string; certificateIssuedAt?: string; certificateStatus?: string; placementStatus?: string; placementCompany?: string; placementRole?: string; placementJoiningDate?: string; placementSalary?: number; placementHrContact?: string; placementOfferLetterUrl?: string; placementRemarks?: string; testimonialText?: string; testimonialVideoUrl?: string; testimonialRating?: number; testimonialApproved?: boolean; referralName?: string; referralPhone?: string; referralStatus?: string; refereeName?: string; refereePhone?: string; referralAmount?: number; referralSettlement?: ReferralSettlementData; payments?: PaymentRecord[]; feedbacks?: StudentFeedback[]; internshipAssignment?: InternshipAssignment | null; internshipLogs?: InternshipLog[]; logbookEntries?: LogbookEntry[]; kitDistribution?: KitDistribution; createdAt?: string; updatedAt?: string };
+type Student = { _id: string; leadId?: string; source?: string; fullName: string; phone: string; parentMobile?: string; email?: string; studentLocation?: string; centre?: string; franchiseId?: string; course?: string; counsellor?: string; counsellorName?: string; callerName?: string; teacher?: string; batch?: string; batchCommenceDate?: string; enrolledAt?: string; studentStatus?: "Active" | "Dropout" | "Completed"; studentStatusHistory?: { from: string; to: string; changedBy: string; changedAt: string; dropoutDate?: string; dropoutReason?: string; remarks?: string }[]; status: string; dropoutReason?: string; dropoutDate?: string | Date; dropoutNotes?: string; totalFee?: number; paidAmount?: number; admissionNumber?: string; lmsAccessEnabled?: boolean; lmsAccessGeneratedAt?: string; lmsAccessGeneratedBy?: string; classroomNpsWaiver?: { active?: boolean; reason?: string; changedBy?: string; changedByRole?: string; changedAt?: string }; classroomNpsWaiverHistory?: { active: boolean; reason?: string; changedBy?: string; changedByRole?: string; changedAt?: string }[]; admissionPaymentMode?: string; admissionUpfrontAmount?: number; admissionFinalizedAt?: string; admissionFinalizedBy?: string; discountAmount?: number; feeApproval?: FeeApprovalRecord; deleteApproval?: DeleteApprovalRecord; emiEnabled?: boolean; emiMonths?: number; emiAmount?: number; nextEmiDate?: string; certificateNumber?: string; certificateIssuedAt?: string; certificateStatus?: string; placementStatus?: string; placementCompany?: string; placementRole?: string; placementJoiningDate?: string; placementSalary?: number; placementHrContact?: string; placementOfferLetterUrl?: string; placementRemarks?: string; testimonialText?: string; testimonialVideoUrl?: string; testimonialRating?: number; testimonialApproved?: boolean; referralName?: string; referralPhone?: string; referralStatus?: string; refereeName?: string; refereePhone?: string; referralAmount?: number; referralSettlement?: ReferralSettlementData; payments?: PaymentRecord[]; feedbacks?: StudentFeedback[]; internshipAssignment?: InternshipAssignment | null; internshipLogs?: InternshipLog[]; logbookEntries?: LogbookEntry[]; kitDistribution?: KitDistribution; createdAt?: string; updatedAt?: string };
 type Centre = { _id: string; name: string; type?: "branch" | "franchise"; parentCentreId?: string; city?: string; billingLegalName?: string; billingAddress?: string; billingGstin?: string; billingStateName?: string; billingStateCode?: string; billingEmail?: string; billingPhone?: string; bankAccountName?: string; bankName?: string; bankAccountNumber?: string; bankIfsc?: string; bankBranch?: string };
 type Course = { _id: string; name: string; code?: string; fee?: number; duration?: string; franchiseId?: string };
 type Counsellor = { _id?: string; name: string; email: string; role: string; franchiseId?: string };
@@ -444,6 +449,7 @@ type InventoryTransaction = {
 type StatusReportSummary = {
   centre: string;
   enrolled: number;
+  activeStudents: number;
   inTraining: number;
   classroomComplete: number;
   courseCompleted: number;
@@ -458,6 +464,7 @@ type StatusReportSummary = {
 type StatusReportCourseItem = {
   course: string;
   enrolled: number;
+  activeStudents: number;
   inTraining: number;
   classroomComplete: number;
   courseCompleted: number;
@@ -475,7 +482,7 @@ type StatusReportData = {
   filters?: Record<string, string>;
 };
 
-type Panel = "dashboard" | "statusreport" | "leads" | "addlead" | "admissions" | "batch" | "classmanagement" | "mystudents" | "attendance" | "logs" | "attdetail" | "allstudents" | "finance" | "emi" | "receipts" | "cert" | "alumni" | "internship" | "nps" | "inventory" | "settings" | "profile";
+type Panel = "dashboard" | "statusreport" | "leads" | "careercompass" | "addlead" | "admissions" | "batch" | "classmanagement" | "mystudents" | "attendance" | "logs" | "attdetail" | "allstudents" | "finance" | "emi" | "receipts" | "cert" | "alumni" | "internship" | "nps" | "inventory" | "settings" | "profile";
 type AcademicTab = "batches" | "overview" | "students" | "timetable" | "attendance" | "markAttendance" | "topics" | "practicals" | "notes" | "logs" | "detail";
 type RoleScope = "all" | string;
 type ProfileTarget = { type: "lead"; data: Lead; mode?: "view" | "edit" } | { type: "student"; data: Student; mode?: "view" | "edit" } | null;
@@ -634,6 +641,7 @@ const navGroups: { group: string; items: { key: Panel; label: string; icon: Reac
       { key: "admissions", label: "Admissions", icon: <ClipboardList /> },
     ]
   },
+  { group: "Career Guidance", items: [{ key: "careercompass", label: "Career Compass", icon: <Compass /> }] },
   { group: "Academics", items: [{ key: "batch", label: "Batches", icon: <BookOpen /> }, { key: "classmanagement", label: "Class management", icon: <CalendarDays /> }] },
   {
     group: "Students", items: [
@@ -671,6 +679,7 @@ const panelTitles: Record<Panel, [string, string]> = {
   dashboard: ["Dashboard", "Overview across your scope"],
   statusreport: ["Status & Branch Report", "Branch-wise student lifecycle, dropout and retention analytics"],
   leads: ["Leads", "Track and convert prospective students"],
+  careercompass: ["Career Compass", "Review candidate assessment results and answers"],
   addlead: ["Add lead", "Create a new prospective student record"],
   admissions: ["Admissions", "Assign batches and enroll admission-ready leads"],
   batch: ["Batches", "Batch-wise timetable, attendance, topics and practicals"],
@@ -690,6 +699,32 @@ const panelTitles: Record<Panel, [string, string]> = {
   inventory: ["Inventory & Kits", "Stock in, stock out, student kits, and tablet asset tracking"],
   settings: ["Settings", "Staff, branches, fees and security"],
   profile: ["Profile", "Lead and student details"],
+};
+
+const careerCompassPathLabel = (value: unknown) => {
+  const labels: Record<string, string> = {
+    job: "A job after graduation",
+    hs: "Higher studies in India",
+    abroad: "Study or work abroad",
+    psc: "PSC / government exams",
+    unsure: "Still exploring",
+  };
+  return labels[String(value || "").toLowerCase()] || String(value || "—");
+};
+
+const careerCompassInterestLabels: Record<string, string> = { R: "Hands-on", I: "Investigating", A: "Creating", S: "Helping", E: "Persuading", C: "Organising" };
+const careerCompassTraitLabels: Record<string, string> = { C: "Reliability", X: "People energy", A: "Warmth", S: "Calm under pressure", O: "Openness to learning" };
+const careerCompassReadinessLabels: Record<string, string> = { concern: "Planning next steps", control: "Following through", curiosity: "Exploring opportunities", confidence: "Interview confidence" };
+const careerCompassValueLabels: Record<string, string> = { security: "Steady income", reward: "Pay linked to performance", home: "Working near home", mobile: "Moving for a better role", status: "A respected job title", growth: "Learning and growth", service: "Helping people directly", process: "Working with systems", govt: "Government work", private: "Private-sector work", abroad: "Working abroad", india: "Building a career in India" };
+const careerCompassScaleLabels = ["Strongly disagree", "Disagree", "Not sure", "Agree", "Strongly agree"];
+const careerCompassAnswerLabel = (id: string, value: unknown, answer: unknown, kind?: string) => {
+  const score = Number(value);
+  const isLikertAnswer = kind === "scale" || (/^[wr]/i.test(id) && Number.isInteger(score) && score >= 1 && score <= 5);
+  return isLikertAnswer && Number.isInteger(score) && score >= 1 && score <= 5 ? careerCompassScaleLabels[score - 1] : String(answer ?? "—");
+};
+const careerCompassMetricLine = (value: unknown, labels: Record<string, string>, max?: number) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "—";
+  return Object.entries(value as Record<string, unknown>).map(([key, score]) => `${labels[key] || key}: ${String(score)}${max ? `/${max}` : ""}`).join(" · ") || "—";
 };
 
 function dateInputValue(value: Date | string | number = new Date()) {
@@ -1524,6 +1559,14 @@ export default function AdminCrm() {
   const [token, setToken] = useState(localStorage.getItem("imed_crm_token") || "");
   const [user, setUser] = useState<AdminUser | null>(null);
   const [panel, setPanel] = useState<Panel>("dashboard");
+  const [careerCompassLeads, setCareerCompassLeads] = useState<Lead[]>([]);
+  const [careerCompassLoading, setCareerCompassLoading] = useState(false);
+  const [selectedCareerCompassLead, setSelectedCareerCompassLead] = useState<Lead | null>(null);
+  const [careerCompassSearch, setCareerCompassSearch] = useState("");
+  const [careerCompassPage, setCareerCompassPage] = useState(1);
+  const [careerCompassMeta, setCareerCompassMeta] = useState<PaginationMeta | null>(null);
+  const [careerCompassAttentionFilter, setCareerCompassAttentionFilter] = useState<"all" | "passed" | "review">("all");
+  const [careerCompassAttentionSummary, setCareerCompassAttentionSummary] = useState<ApiResult<Lead[]>["attentionCheck"] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [funnel, setFunnel] = useState<{ stage: string; count: number }[]>([]);
   const [centreStats, setCentreStats] = useState<{ centre: string; leads: number; enrolled: number }[]>([]);
@@ -1532,6 +1575,16 @@ export default function AdminCrm() {
   const [dropoutBalance, setDropoutBalance] = useState(0);
   const [dropoutPage, setDropoutPage] = useState(1);
   const [dropoutsOpen, setDropoutsOpen] = useState(false);
+  const [activeLeadsOpen, setActiveLeadsOpen] = useState(false);
+  const [activeLeadRows, setActiveLeadRows] = useState<Lead[]>([]);
+  const [activeLeadMeta, setActiveLeadMeta] = useState<PaginationMeta | null>(null);
+  const [activeLeadPage, setActiveLeadPage] = useState(1);
+  const [activeLeadsLoading, setActiveLeadsLoading] = useState(false);
+  const [activeStudentsOpen, setActiveStudentsOpen] = useState(false);
+  const [activeStudentRows, setActiveStudentRows] = useState<Student[]>([]);
+  const [activeStudentMeta, setActiveStudentMeta] = useState<PaginationMeta | null>(null);
+  const [activeStudentPage, setActiveStudentPage] = useState(1);
+  const [activeStudentsLoading, setActiveStudentsLoading] = useState(false);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
@@ -1672,6 +1725,7 @@ export default function AdminCrm() {
   const isOperationsAccount = user?.role === "operations_executive" || user?.role === "franchise_operations_executive";
   const isFranchiseSuperAdmin = user?.role === "franchise_superadmin" || user?.role === "franchise_admin_counsellor";
   const isFranchiseUser = user?.role === "franchise_superadmin" || user?.role === "franchise_admin_counsellor" || user?.role === "franchise_counsellor" || user?.role === "franchise_teacher" || user?.role === "franchise_operations_executive";
+  const canViewCareerCompass = Boolean(isHeadSuperAdmin || (user?.franchiseId && centres.some((centre) => centre._id === user.franchiseId && /^kochi$/i.test(centre.name)) && (isFranchiseUser || isHeadBranchAdmin || isCenterAdmin)));
   const isCounsellorAccount = user?.role === "counsellor" || user?.role === "franchise_counsellor";
   const isTeacherAccount = user?.role === "teacher" || user?.role === "franchise_teacher";
   const actualCounsellors = useMemo(
@@ -1910,6 +1964,52 @@ export default function AdminCrm() {
     return result;
   }
 
+  const loadCareerCompassLeads = async (page = careerCompassPage, search = careerCompassSearch, attentionFilter = careerCompassAttentionFilter) => {
+    if (!canViewCareerCompass) return;
+    setCareerCompassLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: "25" });
+      if (search.trim()) params.set("q", search.trim());
+      if (attentionFilter !== "all") params.set("attentionCheck", attentionFilter);
+      const result = await api<Lead[]>(`/api/admin/career-compass?${params.toString()}`, { headers: authedHeaders });
+      setCareerCompassLeads(result.data || []);
+      setCareerCompassMeta(result.meta || null);
+      setCareerCompassAttentionSummary(result.attentionCheck || null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load Career Compass results");
+    } finally {
+      setCareerCompassLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (panel !== "careercompass") return;
+    const timer = window.setTimeout(() => void loadCareerCompassLeads(careerCompassPage, careerCompassSearch, careerCompassAttentionFilter), careerCompassSearch ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [panel, canViewCareerCompass, careerCompassPage, careerCompassSearch, careerCompassAttentionFilter]);
+
+  const deleteCareerCompassLead = (lead: Lead) => {
+    setDeletePrompt({
+      title: "Delete Career Compass candidate",
+      message: `Delete ${lead.fullName} and their saved Career Compass answers and results? This cannot be undone.`,
+      confirmLabel: "Delete candidate",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await api<{ _id: string }>(`/api/admin/career-compass/${lead._id}`, { method: "DELETE", headers: authedHeaders });
+          if (selectedCareerCompassLead?._id === lead._id) setSelectedCareerCompassLead(null);
+          toast.success("Career Compass candidate deleted");
+          const nextTotal = Math.max(0, (careerCompassMeta?.total || 1) - 1);
+          const nextPage = careerCompassPage > 1 && (careerCompassPage - 1) * 25 >= nextTotal ? careerCompassPage - 1 : careerCompassPage;
+          setCareerCompassPage(nextPage);
+          await loadCareerCompassLeads(nextPage, careerCompassSearch);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Could not delete Career Compass candidate");
+        }
+      },
+    });
+  };
+
   const queryString = (values: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
     Object.entries(values).forEach(([key, value]) => {
@@ -1984,6 +2084,50 @@ export default function AdminCrm() {
   const openDropouts = () => {
     setDropoutsOpen(true);
     setDropoutPage(1);
+  };
+
+  const loadActiveLeads = async (page = activeLeadPage) => {
+    setActiveLeadsLoading(true);
+    const suffix = queryString({
+      stage: "__active__",
+      franchiseId: scopedFranchiseId,
+      counsellor: isCounsellorAccount ? user?.name || "" : "",
+      date: showDateFilter ? selectedDate : "",
+      page: String(page),
+      limit: String(defaultPageSize),
+    });
+    try {
+      const res = await api<Lead[]>(`/api/admin/leads${suffix}`, { headers: authedHeaders });
+      setActiveLeadRows(res.data || []);
+      setActiveLeadMeta(res.meta || null);
+      setActiveLeadPage(page);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load active leads");
+    } finally {
+      setActiveLeadsLoading(false);
+    }
+  };
+
+  const loadActiveStudents = async (page = activeStudentPage) => {
+    setActiveStudentsLoading(true);
+    const suffix = queryString({
+      lifecycle: "Active",
+      franchiseId: scopedFranchiseId,
+      counsellor: isCounsellorAccount ? user?.name || "" : "",
+      date: showDateFilter ? selectedDate : "",
+      page: String(page),
+      limit: String(defaultPageSize),
+    });
+    try {
+      const res = await api<Student[]>(`/api/admin/students${suffix}`, { headers: authedHeaders });
+      setActiveStudentRows(res.data || []);
+      setActiveStudentMeta(res.meta || null);
+      setActiveStudentPage(page);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load active students");
+    } finally {
+      setActiveStudentsLoading(false);
+    }
   };
 
   const loadLeads = async (page?: number, dateParam?: string) => {
@@ -2916,6 +3060,12 @@ export default function AdminCrm() {
   useEffect(() => {
     if (token && dropoutsOpen) void loadDropouts(1);
   }, [token, dropoutsOpen, scopedFranchiseId, selectedDate]);
+  useEffect(() => {
+    if (token && activeLeadsOpen) void loadActiveLeads(activeLeadPage);
+  }, [token, activeLeadsOpen, activeLeadPage, scopedFranchiseId, selectedDate]);
+  useEffect(() => {
+    if (token && activeStudentsOpen) void loadActiveStudents(activeStudentPage);
+  }, [token, activeStudentsOpen, activeStudentPage, scopedFranchiseId, selectedDate]);
 
   useEffect(() => { if (token && canUseLeads && (panel === "leads" || panel === "admissions")) void loadLeads(leadPage); }, [token, leadPage, panel, filters.stage, filters.centre, filters.course, filters.counsellor, filters.leadFeedback, canUseLeads, scopedFranchiseId, selectedDate]);
   useEffect(() => { if (token && canUseLeads && (panel === "admissions" || panel === "dashboard")) void loadAdmissionPendingCount(); }, [token, canUseLeads, scopedFranchiseId, panel]);
@@ -3024,11 +3174,13 @@ export default function AdminCrm() {
     if (!(canManageNps || isOperationsAccount) && panel === "nps") setPanel("dashboard");
     if (!canManageInventory && panel === "inventory") setPanel("dashboard");
     if (!canViewReports && panel === "statusreport") setPanel("dashboard");
-  }, [panel, isCounsellorAccount, isTeacherAccount, isOperationsAccount, canManageSettings, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports]);
+    if (!canViewCareerCompass && panel === "careercompass") setPanel("dashboard");
+  }, [panel, isCounsellorAccount, isTeacherAccount, isOperationsAccount, canManageSettings, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports, canViewCareerCompass]);
 
   const visibleNavGroups = useMemo(() => navGroups.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
+      if (item.key === "careercompass") return canViewCareerCompass;
       if (item.key === "statusreport") return canViewReports;
       if (item.key === "classmanagement") return canManageSettings;
       if (isCounsellorAccount) return ["dashboard", "leads", "addlead", "admissions", "mystudents", "profile"].includes(item.key);
@@ -3047,7 +3199,7 @@ export default function AdminCrm() {
       if (item.key === "settings") return canManageSettings;
       return true;
     }),
-  })).filter((group) => group.items.length), [isCounsellorAccount, isTeacherAccount, isOperationsAccount, isStudentStaffAccount, canUseAcademics, canUseAttendance, canManageSettings, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports]);
+  })).filter((group) => group.items.length), [isCounsellorAccount, isTeacherAccount, isOperationsAccount, isStudentStaffAccount, canUseAcademics, canUseAttendance, canManageSettings, canManageFees, canManageCertificates, canUseInternship, canManageNps, canManageInventory, canViewReports, canViewCareerCompass]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -3610,6 +3762,9 @@ export default function AdminCrm() {
     const facilityName = String(payload.facilityName || "").trim();
     const startDate = String(payload.startDate || "").trim();
     const expectedEndDate = String(payload.expectedEndDate || "").trim();
+    const waiveClassroomNps = payload.waiveClassroomNps === "true";
+    const classroomNpsWaiverReason = String(payload.classroomNpsWaiverReason || "").trim();
+    if (waiveClassroomNps && classroomNpsWaiverReason.length < 10) return toast.error("Enter a waiver reason with at least 10 characters");
     const facilityLatitude = String(payload.facilityLatitude || "").trim();
     const facilityLongitude = String(payload.facilityLongitude || "").trim();
     if (!facilityName) return toast.error("Hospital/facility name is required");
@@ -5215,7 +5370,7 @@ export default function AdminCrm() {
                   activeBranch={selectedFranchise?.name || (feeCentreFilter !== "all" ? feeCentreFilter : user?.centre || undefined)}
                   onAction={(targetPanel) => setPanel(targetPanel)}
                 />
-                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} analytics={teacherDashboardAnalytics} analyticsStatus={teacherDashboardAnalyticsStatus} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId, tab) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setBatchResumeTab(tab || "batches"); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} onOpenDropouts={openDropouts} dropoutsOpen={dropoutsOpen} dropouts={dropouts} dropoutMeta={dropoutMeta} dropoutBalance={dropoutBalance} onDropoutPage={(page) => { void loadDropouts(page); }} onCloseDropouts={() => setDropoutsOpen(false)} isFiltered={Boolean(selectedDate)} />}
+                {isCounsellorAccount ? <SalesCounsellorDashboardPanel leads={leads} students={visibleStudents} onOpenLead={openLeadDrawer} onGoLeads={() => setPanel("leads")} onGoAddLead={() => setPanel("addlead")} onGoAdmissions={() => setPanel("admissions")} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} /> : isTeacherAccount ? <TeacherDashboardPanel batches={visibleBatches} students={visibleStudents} sessions={classSessions} cancelledClassSlots={cancelledClassSlots} schedules={classSchedulesState} topicProgress={topicProgress} practicalRecords={practicalRecords} analytics={teacherDashboardAnalytics} analyticsStatus={teacherDashboardAnalyticsStatus} user={user} googleCalendarStatus={googleCalendarStatus} calendarSyncing={calendarSyncing} onConnectCalendar={connectGoogleCalendar} onDisconnectCalendar={disconnectGoogleCalendar} onSyncCalendar={syncGoogleCalendar} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onOpenBatch={(batchId, sessionId, tab) => { setSelectedBatchId(batchId); setSelectedClassSessionId(sessionId || ""); setBatchResumeTab(tab || "batches"); setPanel("batch"); }} /> : isOperationsAccount ? <OperationsDashboardPanel students={students} batches={visibleBatches} onOpenStudent={(student) => openProfile({ type: "student", data: student }, "dashboard")} onGoStudents={() => setPanel("allstudents")} onGoFinance={() => setPanel("finance")} onGoEmi={() => setPanel("emi")} onGoCert={() => setPanel("cert")} onGoInternship={() => setPanel("internship")} onGoInventory={() => setPanel("inventory")} inventorySummary={inventorySummary} /> : <DashboardPanel summary={summary} funnel={funnel} centreStats={centreStats} students={students} leads={leads} onOpenLead={openLeadDrawer} onOpenDropouts={openDropouts} onOpenActiveLeads={() => { setActiveLeadPage(1); setActiveLeadsOpen(true); }} onOpenActiveStudents={() => { setActiveStudentPage(1); setActiveStudentsOpen(true); }} activeLeadsOpen={activeLeadsOpen} activeLeadRows={activeLeadRows} activeLeadMeta={activeLeadMeta} activeLeadsLoading={activeLeadsLoading} onActiveLeadPage={setActiveLeadPage} onCloseActiveLeads={() => setActiveLeadsOpen(false)} activeStudentsOpen={activeStudentsOpen} activeStudentRows={activeStudentRows} activeStudentMeta={activeStudentMeta} activeStudentsLoading={activeStudentsLoading} onActiveStudentPage={setActiveStudentPage} onCloseActiveStudents={() => setActiveStudentsOpen(false)} dropoutsOpen={dropoutsOpen} dropouts={dropouts} dropoutMeta={dropoutMeta} dropoutBalance={dropoutBalance} onDropoutPage={(page) => { void loadDropouts(page); }} onCloseDropouts={() => setDropoutsOpen(false)} isFiltered={Boolean(selectedDate)} />}
               </>
             )}
             {panel === "statusreport" && canViewReports && (
@@ -5242,10 +5397,10 @@ export default function AdminCrm() {
                     "Course",
                     "Batch",
                     "Counsellor",
-                    "Current Status",
+                    "Lifecycle Status",
                     "Total Fee",
                     "Paid Amount",
-                    "Registered Date",
+                    "Admission Date",
                   ];
                   const rows = reportData.students.map((st) => [
                     st.admissionNumber || "—",
@@ -5256,15 +5411,37 @@ export default function AdminCrm() {
                     st.course || "—",
                     st.batch || "—",
                     st.counsellorName || st.counsellor || "—",
-                    st.status || "Enrolled",
+                    enrollmentStatusFor(st),
                     st.totalFee || 0,
                     st.paidAmount || 0,
-                    st.createdAt ? new Date(st.createdAt).toLocaleDateString("en-IN") : "—",
+                    st.enrolledAt || st.createdAt ? new Date(st.enrolledAt || st.createdAt || "").toLocaleDateString("en-IN") : "—",
                   ]);
                   downloadExcelFile(headers, rows, `candidate-status-report-${reportFilters.timeframe || "all"}`);
                 }}
               />
             )}
+            {panel === "careercompass" && canViewCareerCompass && <div className="career-compass-panel">
+              <style>{`.career-compass-panel{display:grid;gap:16px}.career-compass-overview,.career-compass-detail{overflow:hidden;border:1px solid var(--border);border-radius:15px;background:#fff;box-shadow:0 2px 8px rgba(22,38,75,.04)}.career-compass-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px;border-bottom:1px solid var(--border-soft)}.career-compass-intro h2{margin:0;color:var(--text-900);font-size:17px;letter-spacing:-.02em}.career-compass-intro p{margin:5px 0 0;color:var(--text-400);font-size:12px}.career-compass-toolbar{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border-soft)}.career-compass-search{position:relative;max-width:340px;flex:1}.career-compass-search svg{position:absolute;left:11px;top:50%;width:15px;height:15px;transform:translateY(-50%);color:var(--text-400)}.career-compass-search input{width:100%;height:36px;padding:0 12px 0 34px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text-900);font:inherit;outline:none}.career-compass-search input:focus{border-color:var(--indigo-500);box-shadow:0 0 0 3px rgba(79,107,255,.1)}.career-compass-table{min-width:760px}.career-compass-table tbody tr{cursor:pointer}.career-compass-table tbody tr:hover{background:#f8f9fd}.career-compass-person{display:flex;align-items:center;gap:10px;min-width:180px}.career-compass-avatar{display:grid;width:34px;height:34px;flex:0 0 34px;place-items:center;border-radius:10px;background:var(--indigo-100);color:var(--indigo-600);font-size:11px;font-weight:800}.career-compass-person b{display:block;color:var(--text-900);font-size:12px}.career-compass-person span,.career-compass-secondary{display:block;margin-top:3px;color:var(--text-400);font-size:11px}.career-compass-status{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 9px;background:var(--amber-50);color:var(--amber-700);font-size:10px;font-weight:800}.career-compass-status.complete{background:var(--green-50);color:var(--green-700)}.career-compass-status i{width:6px;height:6px;border-radius:50%;background:currentColor}.career-compass-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;white-space:nowrap}.career-compass-delete-btn{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:7px;background:var(--red-50);padding:6px 8px;color:var(--red-700);font:inherit;font-size:10.5px;font-weight:800;cursor:pointer}.career-compass-delete-btn:hover{background:var(--red-100)}.career-compass-row-action{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:4px;color:var(--indigo-600);font:inherit;font-size:11px;font-weight:800}.career-compass-empty{display:grid;justify-items:center;gap:7px;padding:42px 20px;text-align:center;color:var(--text-400)}.career-compass-empty svg{width:28px;height:28px;color:var(--indigo-500)}.career-compass-empty b{color:var(--text-700);font-size:13px}.career-compass-overlay{position:fixed;inset:0;z-index:230;background:rgba(10,14,29,.42)}.career-compass-detail{position:fixed;z-index:231;top:0;right:0;width:min(650px,94vw);height:100vh;overflow:auto;border-radius:16px 0 0 16px;box-shadow:-14px 0 40px rgba(10,14,29,.16)}.career-compass-detail-head{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:20px 22px;background:#fff;border-bottom:1px solid var(--border)}.career-compass-detail-head h2{margin:0;color:var(--text-900);font-size:17px}.career-compass-detail-head p{margin:5px 0 0;color:var(--text-400);font-size:11.5px;line-height:1.5}.career-compass-detail-body{display:grid;gap:20px;padding:20px 22px 28px}.career-compass-detail-section{display:grid;gap:12px}.career-compass-detail-section h3{margin:0;color:var(--text-900);font-size:13px}.career-compass-score-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.career-compass-score{min-width:0;padding:13px 14px;border:1px solid var(--border);border-radius:12px;background:#fbfcff}.career-compass-score span{display:block;color:var(--text-400);font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}.career-compass-score b{display:block;margin-top:6px;color:var(--text-900);font-size:15px;overflow-wrap:anywhere}.career-compass-score b small{font-size:11px;color:var(--text-600)}.career-compass-role-tags{display:flex;flex-wrap:wrap;gap:7px}.career-compass-role-tags span{padding:6px 9px;border:1px solid #dbe2ff;border-radius:999px;background:var(--indigo-100);color:var(--indigo-600);font-size:10.5px;font-weight:700}.career-compass-answer-list{display:grid;gap:8px}.career-compass-answer{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:12px 13px;border:1px solid var(--border-soft);border-radius:11px;background:#fff}.career-compass-answer-num{display:grid;width:25px;height:25px;place-items:center;border-radius:8px;background:#f2f4fa;color:var(--text-600);font-size:10px;font-weight:800}.career-compass-answer b{display:block;color:var(--text-700);font-size:11.5px;line-height:1.5}.career-compass-answer p{margin:5px 0 0;color:var(--indigo-600);font-size:12px;font-weight:700;line-height:1.45}.career-compass-pending{padding:15px;border:1px solid #f4d89c;border-radius:11px;background:#fff8e8;color:#77520a;font-size:12px;line-height:1.55}@media(max-width:700px){.career-compass-intro{align-items:stretch;flex-direction:column;padding:16px}.career-compass-toolbar{padding:12px 14px}.career-compass-search{max-width:none}.career-compass-detail{width:100vw;border-radius:0}.career-compass-detail-head{padding:16px}.career-compass-detail-body{padding:16px}.career-compass-score-grid{grid-template-columns:1fr 1fr}}`}</style>
+              <style>{`.career-compass-toolbar>.career-compass-secondary{margin-left:auto;white-space:nowrap}.career-compass-table{width:100%;min-width:760px;table-layout:fixed}.career-compass-table col:nth-child(1){width:23%}.career-compass-table col:nth-child(2){width:25%}.career-compass-table col:nth-child(3){width:9%}.career-compass-table col:nth-child(4){width:18%}.career-compass-table col:nth-child(5){width:11%}.career-compass-table col:nth-child(6){width:14%}.career-compass-table th,.career-compass-table td{padding:12px 14px;vertical-align:middle}.career-compass-table th{white-space:nowrap}.career-compass-table td{overflow-wrap:anywhere}.career-compass-table td:last-child,.career-compass-table th:last-child{text-align:right}.career-compass-person{min-width:0}.career-compass-person>div{min-width:0}.career-compass-person b,.career-compass-person span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.career-compass-status{max-width:100%;white-space:nowrap}.career-compass-secondary{line-height:1.4}.career-compass-pager{padding:10px 18px;border-top:1px solid var(--border-soft)}@media(max-width:800px){.career-compass-table{min-width:850px}.career-compass-toolbar{flex-wrap:wrap}.career-compass-toolbar>.career-compass-secondary{margin-left:0}}`}</style>
+              <style>{`.career-compass-table tbody td:first-child{padding-left:12px!important}.career-compass-score-note{display:block;margin-top:6px;color:var(--text-400);font-size:10.5px;font-style:normal;font-weight:500;line-height:1.4}.career-compass-person>.career-compass-avatar{display:grid;place-items:center;margin:0;align-self:center}.career-compass-person>div>b{display:block;margin:0;color:var(--text-900);font-size:12px;line-height:1.35}.career-compass-person>div>span{display:block;margin:3px 0 0;color:var(--text-400);font-size:11px;line-height:1.3}.career-compass-attention-filter{height:36px;min-width:150px;padding:0 30px 0 11px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text-700);font:inherit;font-size:12px;outline:none}.career-compass-attention-filter:focus{border-color:var(--indigo-500);box-shadow:0 0 0 3px rgba(79,107,255,.1)}.career-compass-check-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 20px;border-bottom:1px solid var(--border-soft);background:#fbfcff}.career-compass-check-summary>div{display:grid;gap:3px}.career-compass-check-summary b{font-size:11.5px;color:var(--text-700)}.career-compass-check-summary>div>span{font-size:11px;color:var(--text-400)}.career-compass-check-counts{display:flex;gap:7px;flex-wrap:wrap}.career-compass-check-counts>span,.career-compass-attention-status{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;white-space:nowrap}.career-compass-check-counts .passed,.career-compass-attention-status.passed{background:var(--green-50);color:var(--green-700)}.career-compass-check-counts .review,.career-compass-attention-status.review{background:var(--amber-50);color:var(--amber-700)}.career-compass-attention-status{padding:4px 7px}.career-compass-table{width:100%;min-width:1120px;table-layout:fixed}.career-compass-table col:nth-child(1){width:19%}.career-compass-table col:nth-child(2){width:22%}.career-compass-table col:nth-child(3){width:8%}.career-compass-table col:nth-child(4){width:16%}.career-compass-table col:nth-child(5){width:12%}.career-compass-table col:nth-child(6){width:9%}.career-compass-table col:nth-child(7){width:14%}.career-compass-table th,.career-compass-table td{vertical-align:middle}.career-compass-table td:nth-child(6){white-space:nowrap}.career-compass-table td:last-child{overflow:visible}.career-compass-row-actions{justify-content:flex-end;gap:6px}.career-compass-row-action,.career-compass-delete-btn{flex:0 0 auto}.career-compass-delete-btn{padding:6px 7px}@media(max-width:600px){.career-compass-check-summary{align-items:flex-start;flex-direction:column}.career-compass-attention-filter{flex:1}}`}</style>
+              <section className="career-compass-overview">
+                <div className="career-compass-intro"><div><h2>Career Compass candidates</h2><p>Review each candidate’s assessment after they have completed it.</p></div><button className="btn btn-soft btn-sm" onClick={() => void loadCareerCompassLeads()} disabled={careerCompassLoading}><RefreshCw size={14} className={careerCompassLoading ? "spin-icon" : ""} />{careerCompassLoading ? "Refreshing" : "Refresh"}</button></div>
+                <div className="career-compass-toolbar">
+                  <label className="career-compass-search"><Search aria-hidden="true" /><input value={careerCompassSearch} onChange={(event) => { setCareerCompassSearch(event.target.value); setCareerCompassPage(1); }} placeholder="Search name, phone or college" aria-label="Search Career Compass candidates" /></label>
+                  <select className="career-compass-attention-filter" value={careerCompassAttentionFilter} onChange={(event) => { setCareerCompassAttentionFilter(event.target.value as "all" | "passed" | "review"); setCareerCompassPage(1); }} aria-label="Filter candidates by Question 35 answer"><option value="all">All candidates</option><option value="passed">Chose Disagree</option><option value="review">Other response</option></select>
+                  <span className="career-compass-secondary">{careerCompassMeta?.total || 0} candidates</span>
+                </div>
+                <div className="career-compass-check-summary" role="status"><div><b>Question 35 attention check</b><span>{careerCompassAttentionSummary?.answered ? `${careerCompassAttentionSummary.passRate}% chose “Disagree” (${careerCompassAttentionSummary.passed} of ${careerCompassAttentionSummary.answered} completed answers)` : "No completed answers yet"}</span></div><span className="career-compass-check-counts"><span className="passed">Passed {careerCompassAttentionSummary?.passed || 0}</span><span className="review">Needs review {careerCompassAttentionSummary?.needsReview || 0}</span></span></div>
+                <div className="table-wrap"><table className="data-table career-compass-table"><colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup><thead><tr><th>Candidate</th><th>College / degree</th><th>Branch</th><th>Assessment</th><th>Question 35</th><th>Completed</th><th /></tr></thead><tbody>{careerCompassLeads.map((lead) => { const completed = Boolean(lead.careerCompass?.results?.completedAt); const answer = lead.careerCompass?.results?.answers?.r_att; const answeredCheck = typeof answer === "number"; return <tr key={lead._id} onClick={() => setSelectedCareerCompassLead(lead)}><td><div className="career-compass-person"><span className="career-compass-avatar">{initials(lead.fullName)}</span><div><b>{lead.fullName}</b><span>{lead.phone}</span></div></div></td><td>{lead.careerCompass?.college || "—"}<span className="career-compass-secondary">{[lead.careerCompass?.degree, lead.careerCompass?.subject].filter(Boolean).join(" · ")}</span></td><td>{lead.centre || "Kochi"}</td><td><span className={`career-compass-status ${completed ? "complete" : ""}`}><i />{completed ? String(lead.careerCompass?.results?.scores?.scoreName || lead.careerCompass?.results?.scores?.careerType || "Completed") : "Not completed"}</span>{completed && lead.careerCompass?.results?.scores?.readinessScore != null && <span className="career-compass-secondary">Readiness {String(lead.careerCompass.results.scores.readinessScore)}/100</span>}</td><td>{completed && answeredCheck ? <><span className={`career-compass-attention-status ${answer === 2 ? "passed" : "review"}`}>{answer === 2 ? "Passed" : "Needs review"}</span><span className="career-compass-secondary">{careerCompassAnswerLabel("r_att", answer, answer, "scale")}</span></> : <span className="career-compass-secondary">{completed ? "No answer" : "—"}</span>}</td><td>{completed && lead.careerCompass?.results?.completedAt ? new Date(lead.careerCompass.results.completedAt).toLocaleDateString("en-IN") : "—"}</td><td><div className="career-compass-row-actions"><button type="button" className="career-compass-row-action" aria-label={`View ${lead.fullName}'s assessment`} onClick={(event) => { event.stopPropagation(); setSelectedCareerCompassLead(lead); }}>View <ArrowRight size={13} /></button><button type="button" className="career-compass-delete-btn" onClick={(event) => { event.stopPropagation(); deleteCareerCompassLead(lead); }} aria-label={`Delete ${lead.fullName}`}><Trash2 size={13} />Delete</button></div></td></tr>; })}{!careerCompassLoading && !careerCompassLeads.length && <tr><td colSpan={7}><div className="career-compass-empty"><Compass /><b>{careerCompassSearch ? "No candidates match those filters" : "No Career Compass candidates yet"}</b><span>{careerCompassSearch ? "Try a different search or Question 35 filter." : "Candidates who consent to share their details will appear here."}</span></div></td></tr>}</tbody></table></div>
+                <div className="career-compass-pager"><Pager meta={careerCompassMeta} label="Career Compass candidates" onPage={setCareerCompassPage} /></div>
+              </section>
+              {selectedCareerCompassLead && <><div className="career-compass-overlay" onClick={() => setSelectedCareerCompassLead(null)} aria-hidden="true" /><aside className="career-compass-detail" role="dialog" aria-modal="true" aria-label={`${selectedCareerCompassLead.fullName} Career Compass results`}><div className="career-compass-detail-head"><div><h2>{selectedCareerCompassLead.fullName}</h2><p>{selectedCareerCompassLead.phone} · {selectedCareerCompassLead.careerCompass?.college || "College not provided"}<br />{selectedCareerCompassLead.careerCompass?.reportId || "Career Compass report"} · {selectedCareerCompassLead.centre || "Kochi"}</p></div><div className="career-compass-row-actions"><button type="button" className="career-compass-delete-btn" onClick={() => deleteCareerCompassLead(selectedCareerCompassLead)}><Trash2 size={13} />Delete</button><button className="btn btn-soft btn-sm" onClick={() => setSelectedCareerCompassLead(null)}><X size={14} />Close</button></div></div><div className="career-compass-detail-body">{selectedCareerCompassLead.careerCompass?.results?.completedAt ? <>
+                {(() => { const summary = selectedCareerCompassLead.careerCompass?.results?.scores || {}; const details = selectedCareerCompassLead.careerCompass?.results?.answerDetails || []; const roles = Array.isArray(summary.topRoles) ? summary.topRoles : []; const readiness = summary.readinessScore ?? summary.jobReadyScore; const breakdown = summary.scores && typeof summary.scores === "object" ? summary.scores as Record<string, unknown> : {}; const interestProfile = String(breakdown.code || "").split("").map((code) => careerCompassInterestLabels[code] || code).join(" · ") || "—"; const workValues = Array.isArray(breakdown.values) ? breakdown.values.map((value) => careerCompassValueLabels[String(value)] || String(value)).join(" · ") : "—"; const scoreParts: [string, string, string][] = [["Top interest areas", interestProfile, "Your three strongest interest themes."], ["Interest scores (out of 6)", careerCompassMetricLine(breakdown.riasec, careerCompassInterestLabels, 6), "Higher scores mean stronger interest in that type of work."], ["Work-style ratings (out of 5)", careerCompassMetricLine(breakdown.traits, careerCompassTraitLabels, 5), "Self-rated work preferences; higher means stronger agreement."], ["Career preparation (out of 5)", careerCompassMetricLine(breakdown.readinessParts, careerCompassReadinessLabels, 5), "Ratings for planning, follow-through, exploration and confidence."], ["Work-situation score", breakdown.scenario == null ? "—" : `${String(breakdown.scenario)}% of maximum points`, "Based on choices in workplace situations."], ["What matters to you", workValues, "Work conditions and goals the candidate values." ]]; return <>
+                  <section className="career-compass-detail-section"><h3>Assessment summary</h3><div className="career-compass-score-grid"><div className="career-compass-score"><span>Career type</span><b>{String(summary.careerType || "—")}</b></div><div className="career-compass-score"><span>Career score</span><b>{String(summary.scoreName || "—")}</b></div><div className="career-compass-score"><span>Readiness</span><b>{readiness != null ? <>{String(readiness)}<small> / 100</small></> : "—"}</b></div><div className="career-compass-score"><span>Recommended path</span><b>{String(summary.path || "").trim().toLowerCase() === "hs" ? "Higher studies in India" : careerCompassPathLabel(summary.path)}</b></div></div>{roles.length > 0 && <div><span className="career-compass-secondary">Suggested roles</span><div className="career-compass-role-tags">{roles.map((role) => <span key={String(role)}>{String(role)}</span>)}</div></div>}<div className="career-compass-score-grid">{scoreParts.map(([label, value, note]) => <div className="career-compass-score" key={label}><span>{label}</span><b><small>{value}</small></b><em className="career-compass-score-note">{note}</em></div>)}</div></section>
+                  <section className="career-compass-detail-section"><h3>Assessment answers <span className="career-compass-secondary">({Object.keys(selectedCareerCompassLead.careerCompass?.results?.answers || {}).length})</span></h3><div className="career-compass-answer-list">{details.length ? details.map((item, index) => <article className="career-compass-answer" key={item.id}><span className="career-compass-answer-num">{index + 1}</span><div><b>{item.question}</b><p>{careerCompassAnswerLabel(item.id, item.value, item.answer, item.kind)}</p></div></article>) : Object.entries(selectedCareerCompassLead.careerCompass?.results?.answers || {}).map(([question, answer], index) => <article className="career-compass-answer" key={question}><span className="career-compass-answer-num">{index + 1}</span><div><b>{question}</b><p>{careerCompassAnswerLabel(question, answer, answer)}</p></div></article>)}</div></section>
+                </>; })()}
+              </> : <div className="career-compass-pending">This candidate has shared their contact and education details, but has not completed the assessment yet. Scores and answers will appear here after completion.</div>}</div></aside></>}
+            </div>}
             {panel === "leads" && <LeadsPanel leads={leads} students={students} batches={visibleBatches} meta={leadMeta} filters={filters} setFilters={setFilters} centres={centreOptions} courses={courseOptions} canAssign={canAssignCounsellors} canDelete={canDeleteRecords} counsellors={actualCounsellors} onSearch={() => loadLeads(1)} onPage={setLeadPage} onPatch={patchLead} onDelete={deleteLead} onEdit={(lead) => openProfile({ type: "lead", data: lead, mode: "edit" }, "leads")} onAddLead={() => setPanel("addlead")} onImportExcel={importLeadExcel} onOpen={openLeadDrawer} onBulkAssignCentre={bulkAssignLeadCentre} onBulkDelete={bulkDeleteLeads} />}
             {panel === "addlead" && <AddLeadPanel centres={centreOptions} courses={courseOptions} allCourses={courses} counsellors={actualCounsellors} onSubmit={addLead} isSuperAdmin={isHeadSuperAdmin} />}
             {panel === "admissions" && <AdmissionsPanel leads={admissionLeads} batches={visibleBatches} canAssign={canAssignCounsellors} counsellors={actualCounsellors} centres={centreOptions} onPatch={patchLead} onConvert={convertLead} onOpen={openLeadDrawer} />}
@@ -5862,6 +6039,7 @@ function StudentStatusReportPanel({
   const summary = data?.summary || {
     centre: "All",
     enrolled: 0,
+    activeStudents: 0,
     inTraining: 0,
     classroomComplete: 0,
     courseCompleted: 0,
@@ -5966,7 +6144,10 @@ function StudentStatusReportPanel({
           }}
         >
           <option value="all">All Statuses</option>
-          <option value="Enrolled">Enrolled / New Admission</option>
+          <option value="Active">Active Students</option>
+          <option value="Dropout">Dropouts</option>
+          <option value="Completed">Completed Students</option>
+          <option value="Enrolled">Admission Stage</option>
           <option value="In Training">In Training / Active</option>
           <option value="Classroom Complete">Classroom Complete</option>
           <option value="Course Completed">Course Completed</option>
@@ -6102,17 +6283,17 @@ function StudentStatusReportPanel({
               </div>
             </div>
 
-            {/* Active in Training */}
+            {/* Active students by lifecycle status */}
             <div className="metric-card">
               <div className="m-label">
                 <span className="m-dot" style={{ background: "var(--purple-500)" }} />
-                Active in Training
+                Active Students
               </div>
               <div className="m-value">
-                {summary.inTraining}
+                {summary.activeStudents}
               </div>
               <div className="m-delta" style={{ color: "var(--purple-700)" }}>
-                Active Classroom / Lab
+                Excludes dropouts and completed students
               </div>
             </div>
 
@@ -6150,10 +6331,10 @@ function StudentStatusReportPanel({
             <div className="metric-card" style={{ padding: "12px 16px" }}>
               <div className="m-label" style={{ fontSize: 11.5 }}>
                 <span className="m-dot" style={{ background: "var(--green-500)" }} />
-                New Enrolled
+                Admission Stage
               </div>
               <div className="m-value" style={{ fontSize: 20, marginTop: 4 }}>{summary.enrolled}</div>
-              <div className="m-delta">Newly admitted</div>
+              <div className="m-delta">Enrolled / admission progress</div>
             </div>
 
             <div className="metric-card" style={{ padding: "12px 16px" }}>
@@ -6203,7 +6384,8 @@ function StudentStatusReportPanel({
                 <thead>
                   <tr>
                     <th style={{ width: "160px" }}>Branch / Centre</th>
-                    <th style={{ textAlign: "center" }}>Enrolled</th>
+                    <th style={{ textAlign: "center" }}>Admission Stage</th>
+                    <th style={{ textAlign: "center" }}>Active Students</th>
                     <th style={{ textAlign: "center" }}>In Training</th>
                     <th style={{ textAlign: "center" }}>Theory Done</th>
                     <th style={{ textAlign: "center" }}>Course Done</th>
@@ -6225,6 +6407,7 @@ function StudentStatusReportPanel({
                         </div>
                       </td>
                       <td style={{ textAlign: "center" }}>{row.enrolled}</td>
+                      <td style={{ textAlign: "center", fontWeight: 600, color: "var(--green-700)" }}>{row.activeStudents}</td>
                       <td style={{ textAlign: "center", fontWeight: 600, color: "var(--purple-700)" }}>{row.inTraining}</td>
                       <td style={{ textAlign: "center" }}>{row.classroomComplete}</td>
                       <td style={{ textAlign: "center" }}>{row.courseCompleted}</td>
@@ -6284,7 +6467,7 @@ function StudentStatusReportPanel({
                   ))}
                   {matrix.length === 0 && (
                     <tr>
-                      <td colSpan={11} className="empty-state">
+                      <td colSpan={12} className="empty-state">
                         No branch records found for the selected time filter
                       </td>
                     </tr>
@@ -6300,6 +6483,7 @@ function StudentStatusReportPanel({
                         </div>
                       </td>
                       <td style={{ textAlign: "center", padding: "11px 12px", verticalAlign: "middle" }}>{grandTotal.enrolled}</td>
+                      <td style={{ textAlign: "center", color: "var(--green-700)", padding: "11px 12px", verticalAlign: "middle" }}>{grandTotal.activeStudents}</td>
                       <td style={{ textAlign: "center", color: "var(--purple-700)", padding: "11px 12px", verticalAlign: "middle" }}>{grandTotal.inTraining}</td>
                       <td style={{ textAlign: "center", padding: "11px 12px", verticalAlign: "middle" }}>{grandTotal.classroomComplete}</td>
                       <td style={{ textAlign: "center", padding: "11px 12px", verticalAlign: "middle" }}>{grandTotal.courseCompleted}</td>
@@ -6392,10 +6576,14 @@ function StudentStatusReportPanel({
                 </div>
 
                 {/* Status Breakdown Grid */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, padding: "10px 0", borderTop: "1px solid var(--border-soft)", borderBottom: "1px solid var(--border-soft)", textAlign: "center" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6, padding: "10px 0", borderTop: "1px solid var(--border-soft)", borderBottom: "1px solid var(--border-soft)", textAlign: "center" }}>
                   <div>
-                    <div className="cell-sub" style={{ textTransform: "uppercase", fontSize: 10, fontWeight: 700 }}>Enrolled</div>
+                    <div className="cell-sub" style={{ textTransform: "uppercase", fontSize: 10, fontWeight: 700 }}>Admission</div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: "var(--text-900)", marginTop: 2 }}>{branch.enrolled}</div>
+                  </div>
+                  <div>
+                    <div className="cell-sub" style={{ textTransform: "uppercase", fontSize: 10, fontWeight: 700 }}>Active</div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "var(--green-700)", marginTop: 2 }}>{branch.activeStudents}</div>
                   </div>
                   <div>
                     <div className="cell-sub" style={{ textTransform: "uppercase", fontSize: 10, fontWeight: 700 }}>Training</div>
@@ -6447,10 +6635,10 @@ function StudentStatusReportPanel({
               <thead>
                 <tr>
                   <th>Medical Course</th>
-                  <th style={{ textAlign: "center" }}>Active in Training</th>
+                  <th style={{ textAlign: "center" }}>Active Students</th>
                   <th style={{ textAlign: "center" }}>Graduated / Placed</th>
                   <th style={{ textAlign: "center" }}>Dropped Out</th>
-                  <th style={{ textAlign: "center" }}>Total Enrolled</th>
+                  <th style={{ textAlign: "center" }}>Total Candidates</th>
                   <th style={{ textAlign: "right" }}>Filter Course</th>
                 </tr>
               </thead>
@@ -6463,7 +6651,7 @@ function StudentStatusReportPanel({
                         <span className="cell-name">{c.course}</span>
                       </div>
                     </td>
-                    <td style={{ textAlign: "center", fontWeight: 600, color: "var(--purple-700)" }}>{c.inTraining}</td>
+                    <td style={{ textAlign: "center", fontWeight: 600, color: "var(--green-700)" }}>{c.activeStudents}</td>
                     <td style={{ textAlign: "center" }}>
                       <span className="badge badge-green">{c.courseCompleted + c.placed}</span>
                     </td>
@@ -6566,19 +6754,17 @@ function StudentStatusReportPanel({
                       <span className="badge badge-gray">{st.course || "—"}</span>
                     </td>
                     <td>
-                      <span className={`badge ${st.status === "Dropped"
+                      <span className={`badge ${enrollmentStatusFor(st) === "Dropout"
                         ? "badge-red"
-                        : ["Placed", "Alumni"].includes(st.status || "")
+                        : enrollmentStatusFor(st) === "Completed"
                           ? "badge-green"
-                          : st.status === "Course Completed"
-                            ? "badge-blue"
-                            : ["In Training", "Active Student"].includes(st.status || "")
+                          : enrollmentStatusFor(st) === "Active"
                               ? "badge-purple"
                               : "badge-gray"
                         }`}>
-                        {studentStatusLabel(st.status || "Enrolled")}
+                        {enrollmentStatusFor(st)}
                       </span>
-                      {st.status === "Dropped" && st.dropoutReason && (
+                      {enrollmentStatusFor(st) === "Dropout" && st.dropoutReason && (
                         <div style={{ fontSize: 10.5, color: "var(--red-700)", fontWeight: 600, marginTop: 2 }}>
                           {st.dropoutReason}
                         </div>
@@ -6589,7 +6775,7 @@ function StudentStatusReportPanel({
                       <div className="cell-sub">of {formatCurrency(st.totalFee || 0)}</div>
                     </td>
                     <td className="cell-sub">
-                      {st.createdAt ? new Date(st.createdAt).toLocaleDateString("en-IN") : "—"}
+                      {st.enrolledAt || st.createdAt ? new Date(st.enrolledAt || st.createdAt || "").toLocaleDateString("en-IN") : "—"}
                     </td>
                     <td style={{ textAlign: "right" }}>
                       <button
@@ -7393,6 +7579,8 @@ function DashboardGreetingBanner({
   }, [activeBranch]);
 
   const isTeacherBanner = user?.role === "teacher" || user?.role === "franchise_teacher";
+  const holidayToday = new Date();
+  const isHolidaySeason = holidayToday.getMonth() === 11 || (holidayToday.getMonth() === 0 && holidayToday.getDate() <= 7);
   const rawName = user?.name?.trim() || "";
   const displayName = rawName ? rawName : "Admin";
 
@@ -7881,15 +8069,53 @@ function DashboardGreetingBanner({
 
   return (
     <div
-      className={`dashboard-greeting-banner ${greetingData.isDark ? "theme-dark" : "theme-light"} ${isTeacherBanner ? "teacher-dashboard-hero" : ""}`}
+      className={`dashboard-greeting-banner ${greetingData.isDark || isHolidaySeason ? "theme-dark" : "theme-light"} ${isTeacherBanner ? "teacher-dashboard-hero" : ""} ${isHolidaySeason ? "holiday-seasonal" : ""}`}
       style={{
-        background: greetingData.bg,
-        borderColor: greetingData.borderColor,
+        background: isHolidaySeason
+          ? "radial-gradient(ellipse at 82% 120%, rgba(148, 163, 184, .24), transparent 38%), linear-gradient(110deg, #0b1525 0%, #14243a 56%, #25374b 100%)"
+          : greetingData.bg,
+        borderColor: isHolidaySeason ? "rgba(203, 213, 225, .32)" : greetingData.borderColor,
         position: "relative",
         overflow: "hidden",
-        boxShadow: greetingData.cardShadow,
+        boxShadow: isHolidaySeason ? "0 10px 28px rgba(8, 18, 34, .28), inset 0 1px 0 rgba(255,255,255,.12)" : greetingData.cardShadow,
       }}
     >
+      <style>{`
+        .dashboard-greeting-banner.holiday-seasonal{isolation:isolate}
+        .holiday-mountain-scene{position:absolute;inset:0;z-index:1;pointer-events:none;background-image:linear-gradient(90deg,rgba(8,18,35,.06),rgba(8,18,35,.02) 52%,rgba(8,18,35,.1)),url(${WinterMountain});background-size:cover;background-position:center 76%;opacity:.88;mix-blend-mode:screen;mask-image:linear-gradient(to bottom,transparent 8%,rgba(0,0,0,.18) 32%,#000 76%)}
+        .holiday-gift-stack{position:absolute;z-index:1.7;right:5px;bottom:-4px;width:132px;height:78px;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 3px 6px rgba(0,0,0,.38));pointer-events:none;opacity:.94}
+        .holiday-santa-hi{display:block;width:max-content;max-width:100%;margin-top:3px;font-family:'Poppins',Arial,sans-serif;font-size:13px;font-weight:800;line-height:1.2;letter-spacing:.01em;opacity:0;transform:translateY(5px);pointer-events:none;animation:holiday-santa-hi 16s cubic-bezier(.2,.75,.25,1) infinite both}
+        .holiday-santa-hi-text{color:transparent;-webkit-text-fill-color:transparent;background-image:repeating-linear-gradient(125deg,#bd142b 0 11px,#fffaf2 11px 21px);background-size:30px 30px;background-position:0 0;-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));animation:holiday-candy-shimmer 2s ease-in-out 5.6s infinite}
+        .holiday-snowfall{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;opacity:.86;background-image:radial-gradient(2px 2px at 12px 26px,rgba(255,255,255,.96) 96%,transparent),radial-gradient(1.4px 1.4px at 48px 82px,rgba(230,241,255,.9) 96%,transparent),radial-gradient(2.4px 2.4px at 96px 44px,rgba(255,255,255,.94) 96%,transparent),radial-gradient(1.2px 1.2px at 148px 118px,rgba(226,239,255,.78) 96%,transparent),radial-gradient(1.7px 1.7px at 184px 62px,rgba(255,255,255,.82) 96%,transparent),radial-gradient(1.3px 1.3px at 224px 18px,rgba(240,247,255,.8) 96%,transparent),radial-gradient(1.8px 1.8px at 72px 12px,rgba(255,255,255,.86) 96%,transparent),radial-gradient(1.5px 1.5px at 126px 92px,rgba(237,245,255,.82) 96%,transparent),radial-gradient(2px 2px at 210px 136px,rgba(255,255,255,.88) 96%,transparent);background-size:248px 150px;animation:holiday-snowfall-near 9s linear infinite}
+        .holiday-snowfall::before,.holiday-snowfall::after{content:"";position:absolute;inset:-150px 0 0;pointer-events:none}
+        .holiday-snowfall::before{background-image:radial-gradient(1.1px 1.1px at 24px 42px,rgba(255,255,255,.6) 96%,transparent),radial-gradient(1.5px 1.5px at 76px 126px,rgba(231,242,255,.68) 96%,transparent),radial-gradient(1px 1px at 132px 72px,rgba(255,255,255,.56) 96%,transparent),radial-gradient(1.3px 1.3px at 194px 24px,rgba(236,245,255,.62) 96%,transparent),radial-gradient(1px 1px at 236px 104px,rgba(255,255,255,.5) 96%,transparent),radial-gradient(1.2px 1.2px at 56px 154px,rgba(243,248,255,.62) 96%,transparent),radial-gradient(1.4px 1.4px at 164px 112px,rgba(255,255,255,.58) 96%,transparent),radial-gradient(1px 1px at 248px 56px,rgba(228,240,255,.54) 96%,transparent);background-size:264px 164px;filter:blur(.3px);animation:holiday-snowfall-mid 16s linear infinite}
+        .holiday-snowfall::after{background-image:radial-gradient(3px 3px at 42px 54px,rgba(255,255,255,.4) 96%,transparent),radial-gradient(2.5px 2.5px at 118px 142px,rgba(232,243,255,.38) 96%,transparent),radial-gradient(2px 2px at 204px 86px,rgba(255,255,255,.36) 96%,transparent),radial-gradient(2.8px 2.8px at 260px 32px,rgba(241,247,255,.34) 96%,transparent),radial-gradient(2.2px 2.2px at 156px 18px,rgba(255,255,255,.32) 96%,transparent);background-size:286px 194px;filter:blur(1.15px);animation:holiday-snowfall-far 23s linear infinite}
+        .holiday-santa-flight{position:absolute;z-index:2;right:132px;bottom:-2px;width:190px;height:96px;pointer-events:none;opacity:0;animation:holiday-santa-pass 16s cubic-bezier(.3,.65,.35,1) infinite both}
+        .holiday-santa-flight img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 5px 7px rgba(0,0,0,.48))}
+        .holiday-santa-flight .santa-wave-pose{opacity:0;animation:holiday-santa-wave 16s linear infinite both}
+        .holiday-santa-flight .santa-drive-pose{animation:holiday-santa-drive 16s linear infinite both}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-main-content,.dashboard-greeting-banner.holiday-seasonal .greeting-side-actions{z-index:4!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-main-content{display:flex;align-items:center;min-height:66px}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-header-row{gap:0}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-title-text{font-size:clamp(22px,2.3vw,30px);letter-spacing:-.035em}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-icon-box,.dashboard-greeting-banner.holiday-seasonal .greeting-weather-pill,.dashboard-greeting-banner.holiday-seasonal .greeting-scenario-sub,.dashboard-greeting-banner.holiday-seasonal .greeting-side-actions{display:none!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-message-text{color:#d4deeb!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-weather-pill{background:rgba(255,255,255,.11)!important;border-color:rgba(255,255,255,.2)!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-weather-temp{color:#f8fafc!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-weather-label{color:#cbd5e1!important}
+        .dashboard-greeting-banner.holiday-seasonal .greeting-date-pill{display:none!important}
+        @keyframes holiday-snowfall-near{from{background-position:0 -150px}to{background-position:36px 0}}
+        @keyframes holiday-snowfall-mid{from{background-position:24px -164px}to{background-position:-16px 0}}
+        @keyframes holiday-snowfall-far{from{background-position:-22px -194px}to{background-position:12px 0}}
+        @keyframes holiday-santa-pass{0%{opacity:0;transform:translate(260px,10px) scale(.86)}8%{opacity:1}22%{transform:translate(0,0) scale(1);opacity:1}66%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(-390px,-9px) scale(.9);opacity:0}}
+        @keyframes holiday-santa-drive{0%,29%,100%{opacity:1}30%,70%{opacity:0}}
+        @keyframes holiday-santa-wave{0%,29%{opacity:0}30%,35%{opacity:1}38%,42%{opacity:0}45%,50%{opacity:1}53%,57%{opacity:0}60%,70%{opacity:1}71%,100%{opacity:0}}
+        @keyframes holiday-santa-hi{0%,29%,72%,100%{opacity:0;transform:translateY(6px) scale(.94)}32%{opacity:1;transform:translateY(-2px) scale(1.04)}36%,65%{opacity:1;transform:translateY(0) scale(1)}69%{opacity:0;transform:translateY(-2px) scale(1.02)}}
+        @keyframes holiday-candy-shimmer{0%,100%{background-position:0 0}50%{background-position:30px 0}}
+        @media(max-width:760px){.holiday-santa-flight{right:96px;width:120px;height:64px;bottom:0}.holiday-gift-stack{right:0;width:96px;height:60px}.holiday-snowfall{opacity:.68}.dashboard-greeting-banner.holiday-seasonal .greeting-main-content{max-width:100%}}
+        @media(max-width:480px){.holiday-santa-flight{right:76px;width:86px;height:50px}.holiday-gift-stack{width:72px;height:48px;opacity:.82}.holiday-santa-hi{max-width:calc(100% - 95px);font-size:11px;white-space:normal}.holiday-santa-hi-text{background-size:24px 24px}.dashboard-greeting-banner.holiday-seasonal .greeting-side-actions{position:relative;z-index:2}}
+        @media(prefers-reduced-motion:reduce){.holiday-snowfall,.holiday-snowfall::before,.holiday-snowfall::after,.holiday-santa-flight,.holiday-santa-flight img,.holiday-santa-hi,.holiday-santa-hi-text{animation:none!important}.holiday-santa-flight{opacity:1;transform:none}.holiday-santa-flight .santa-wave-pose{opacity:0}.holiday-santa-flight .santa-drive-pose{opacity:1}}
+      `}</style>
       {/* Ambient background glow */}
       <div
         style={{
@@ -7932,16 +8158,24 @@ function DashboardGreetingBanner({
       )}
 
       {/* Photorealistic animated rain simulation */}
-      {greetingData.isRainyTheme && (
+      {greetingData.isRainyTheme && !isHolidaySeason && (
         <RealisticRainCanvas
           isDark={greetingData.isDark}
           isThunder={Boolean(effectiveWeather?.isThunder)}
         />
       )}
 
+      {isHolidaySeason && <div className="holiday-mountain-scene" aria-hidden="true" />}
+      {isHolidaySeason && <div className="holiday-santa-flight" aria-hidden="true">
+        <img className="santa-drive-pose" src={SantaSleigh} alt="" draggable={false} />
+        <img className="santa-wave-pose" src={SantaSleighWave} alt="" draggable={false} />
+      </div>}
+      {isHolidaySeason && <img className="holiday-gift-stack" src={HolidayGifts} alt="" aria-hidden="true" draggable={false} />}
+      {isHolidaySeason && <div className="holiday-snowfall" aria-hidden="true" />}
+
       <div className="greeting-main-content" style={{ position: "relative", zIndex: 2 }}>
         <div className="greeting-header-row">
-          <div
+          {!isHolidaySeason && <div
             className="greeting-icon-box"
             style={{
               background: greetingData.iconBg,
@@ -7949,12 +8183,12 @@ function DashboardGreetingBanner({
             }}
           >
             {greetingData.icon}
-          </div>
+          </div>}
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <h2 className="greeting-title-text">{greetingData.greeting}</h2>
               {/* Real-time Weather Badge (Clickable to preview different atmospheric modes) */}
-              {effectiveWeather && (
+              {!isHolidaySeason && effectiveWeather && (
                 <div className="greeting-weather-pill" style={{ userSelect: "none" }}>
                   {effectiveWeather.isThunder ? (
                     <CloudLightning size={13} style={{ color: greetingData.isDark ? "#C084FC" : "#7C3AED" }} />
@@ -7972,14 +8206,15 @@ function DashboardGreetingBanner({
                 </div>
               )}
             </div>
-            <div className="greeting-scenario-sub">
+            {isHolidaySeason && <div className="holiday-santa-hi" aria-hidden="true"><span className="holiday-santa-hi-text">Advance Merry Christmas &amp; Happy New Year!</span></div>}
+            {!isHolidaySeason && <div className="greeting-scenario-sub">
               <span className="greeting-message-text">{scenario.message}</span>
-            </div>
+            </div>}
           </div>
         </div>
       </div>
 
-      <div className="greeting-side-actions" style={{ position: "relative", zIndex: 2 }}>
+      {!isHolidaySeason && <div className="greeting-side-actions" style={{ position: "relative", zIndex: 2 }}>
         <span className="greeting-date-pill">{formattedDate}</span>
         {scenario.actionLabel && scenario.targetPanel && onAction && (
           <button
@@ -7991,12 +8226,12 @@ function DashboardGreetingBanner({
             <ArrowRight size={13} />
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
 
-function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenLead, onOpenDropouts, dropoutsOpen, dropouts, dropoutMeta, dropoutBalance, onDropoutPage, onCloseDropouts, isFiltered }: { summary: Summary | null; funnel: { stage: string; count: number }[]; centreStats: { centre: string; leads: number; enrolled: number }[]; students: Student[]; leads: Lead[]; onOpenLead: (lead: Lead) => void; onOpenDropouts: () => void; dropoutsOpen: boolean; dropouts: DropoutRow[]; dropoutMeta: PaginationMeta | null; dropoutBalance: number; onDropoutPage: (page: number) => void; onCloseDropouts: () => void; isFiltered?: boolean }) {
+function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenLead, onOpenDropouts, onOpenActiveLeads, onOpenActiveStudents, activeLeadsOpen, activeLeadRows, activeLeadMeta, activeLeadsLoading, onActiveLeadPage, onCloseActiveLeads, activeStudentsOpen, activeStudentRows, activeStudentMeta, activeStudentsLoading, onActiveStudentPage, onCloseActiveStudents, dropoutsOpen, dropouts, dropoutMeta, dropoutBalance, onDropoutPage, onCloseDropouts, isFiltered }: { summary: Summary | null; funnel: { stage: string; count: number }[]; centreStats: { centre: string; leads: number; enrolled: number }[]; students: Student[]; leads: Lead[]; onOpenLead: (lead: Lead) => void; onOpenDropouts: () => void; onOpenActiveLeads: () => void; onOpenActiveStudents: () => void; activeLeadsOpen: boolean; activeLeadRows: Lead[]; activeLeadMeta: PaginationMeta | null; activeLeadsLoading: boolean; onActiveLeadPage: (page: number) => void; onCloseActiveLeads: () => void; activeStudentsOpen: boolean; activeStudentRows: Student[]; activeStudentMeta: PaginationMeta | null; activeStudentsLoading: boolean; onActiveStudentPage: (page: number) => void; onCloseActiveStudents: () => void; dropoutsOpen: boolean; dropouts: DropoutRow[]; dropoutMeta: PaginationMeta | null; dropoutBalance: number; onDropoutPage: (page: number) => void; onCloseDropouts: () => void; isFiltered?: boolean }) {
   const activeLeads = summary ? summary.activeLeads : leads.filter((lead) => !["Enrolled", "Alumni", "Lost", "Dropped", "Not Interested"].includes(lead.stage)).length;
   const enrolled = summary ? summary.activeStudents : students.filter((student) => enrollmentStatusFor(student) === "Active").length;
   const enrolledTotal = summary?.enrolled ?? students.length;
@@ -8006,23 +8241,26 @@ function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenL
   const collected = summary ? summary.revenue : students.reduce((sum, student) => sum + (student.paidAmount || 0), 0);
   const due = summary ? summary.pending : students.filter((student) => enrollmentStatusFor(student) !== "Dropout").reduce((sum, student) => sum + dueAmount(student), 0);
   const dropoutRow = funnel.find((item) => item.stage === "Dropout");
-  const funnelRows = stages.map((stage) => {
+  const funnelRows = stages.flatMap((stage) => {
     const matched = funnel.find((item) => item.stage === stage);
-    return {
+    const row = {
       stage,
       count: matched ? matched.count : (summary ? 0 : (stage === "Enrolled" ? enrolled : 0)),
     };
+    return stage === "Enrolled"
+      ? [row, { stage: "Active Students", count: funnel.find((item) => item.stage === "Active Students")?.count ?? enrolled }]
+      : [row];
   });
   const maxCount = Math.max(...funnelRows.map((item) => item.count), 1);
   return (
     <>
       <style>{`.grid-metrics.dashboard-metrics{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}.dashboard-stat-card{position:relative;display:flex;min-width:0;min-height:130px;flex-direction:column;padding:16px 17px;border:1px solid #e3e9f3;border-radius:15px;background:linear-gradient(145deg,#fff 0%,#fff 62%,#f8faff 100%);box-shadow:0 2px 5px rgba(22,38,75,.035),0 8px 20px rgba(22,38,75,.035);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.dashboard-stat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.dashboard-stat-label{display:flex;align-items:center;gap:8px;min-width:0;color:#59657d;font-size:11.5px;font-weight:700;line-height:1.25}.dashboard-stat-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;box-shadow:0 0 0 3px rgba(79,107,255,.10)}.dashboard-stat-value{margin-top:16px;color:#0c1c3b;font-size:25px;font-weight:800;line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.dashboard-stat-delta{margin-top:auto;padding-top:11px;color:#64748b;font-size:10.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.dashboard-stat-arrow{display:grid;width:25px;height:25px;flex:0 0 25px;place-items:center;border:1px solid #f3caca;border-radius:8px;background:#fff;color:#d63840;transition:transform .18s ease,background .18s ease}.dashboard-stat-card.is-actionable{cursor:pointer;border-color:#f0d6d7;background:linear-gradient(145deg,#fff 0%,#fffafa 68%,#fff4f4 100%)}.dashboard-stat-card.is-actionable .dashboard-stat-delta{color:#c9363d}.dashboard-stat-card.is-actionable:hover{transform:translateY(-2px);border-color:#e8aeb1;box-shadow:0 5px 12px rgba(190,49,57,.08),0 12px 24px rgba(22,38,75,.07)}.dashboard-stat-card.is-actionable:hover .dashboard-stat-arrow{transform:translateX(2px);background:#fff5f5}.dashboard-stat-card.is-actionable:focus-visible{outline:3px solid rgba(229,72,77,.25);outline-offset:2px}@media(max-width:1000px){.grid-metrics.dashboard-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.grid-metrics.dashboard-metrics{grid-template-columns:1fr}.dashboard-stat-card{min-height:112px}}`}</style>
       <style>{`.grid-metrics.dashboard-metrics .dashboard-stat-card{min-height:126px;padding:13px 14px;border-radius:14px;box-shadow:0 2px 5px rgba(22,38,75,.035),0 7px 16px rgba(22,38,75,.035)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-blue{border-color:#e2e9ff;background:linear-gradient(145deg,#fff 0%,#f8faff 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-green{border-color:#dff2e9;background:linear-gradient(145deg,#fff 0%,#f6fcf8 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-rose{border-color:#f3dede;background:linear-gradient(145deg,#fff 0%,#fff7f7 100%)}.grid-metrics.dashboard-metrics .dashboard-stat-card.tone-purple{border-color:#ebe3ff;background:linear-gradient(145deg,#fff 0%,#faf8ff 100%)}.dashboard-stat-head{justify-content:flex-start!important;gap:8px}.dashboard-stat-label{gap:7px;color:#43516d;font-size:10.5px}.dashboard-stat-dot{display:none}.dashboard-stat-icon{display:grid;width:23px;height:23px;flex:0 0 23px;place-items:center;border-radius:8px;background:#e9efff;color:#4f6bff}.tone-green .dashboard-stat-icon{background:#e1f7ed;color:#0d9b67}.tone-rose .dashboard-stat-icon{background:#ffe8e9;color:#e5484d}.tone-purple .dashboard-stat-icon{background:#eee8ff;color:#8655e8}.dashboard-stat-value{margin-top:10px;font-size:23px;letter-spacing:-.04em}.dashboard-stat-delta{padding-top:7px;font-size:9.5px;line-height:1.3;color:#6e7b94}.dashboard-stat-card.is-actionable{border-top:1px solid #f3dede!important}.dashboard-stat-card.is-actionable .dashboard-stat-head{justify-content:space-between!important}.dashboard-stat-card.is-actionable:hover{transform:translateY(-2px);box-shadow:0 7px 18px rgba(190,49,57,.09)}.dashboard-stat-arrow{display:grid;width:19px;height:19px;flex:0 0 19px;place-items:center;border:1px solid rgba(229,72,77,.18);border-radius:50%;background:#fff7f7;color:#e5484d}.dashboard-fees-card{grid-column:span 2;background:linear-gradient(145deg,#fff 0%,#f9fbff 100%)!important;border-color:#e5e9f5!important}.dashboard-fees-title{justify-content:flex-start;gap:8px;color:#35415b;font-size:11px}.dashboard-fees-heading{display:flex;align-items:center;gap:8px}.dashboard-fees-icon{display:grid;width:23px;height:23px;place-items:center;border-radius:8px;background:#e2f7ef;color:#0e9d69}.dashboard-fees-title span{margin-left:auto;padding:3px 7px;background:#f0edff;border:0;color:#7059d5;font-size:9px}.dashboard-fees-values{grid-template-columns:minmax(0,1fr) 94px;gap:10px;margin-top:7px}.dashboard-fee-item{gap:4px}.dashboard-fee-label{gap:6px;font-size:9.5px}.dashboard-fee-value{font-size:19px}.dashboard-fee-item.due{padding:6px 8px;border-color:#f5e1e3;background:#fff3f4}.dashboard-fee-item.due .dashboard-fee-value{font-size:17px}.dashboard-fees-note{padding-top:6px;font-size:8.5px}.dashboard-stat-card.is-actionable{border-top:1px solid #f3dede}.dashboard-stat-card.is-actionable .dashboard-stat-delta{font-weight:700}@media(max-width:1000px){.dashboard-fees-card{grid-column:span 2}}@media(max-width:700px){.dashboard-fees-card{grid-column:span 1}.dashboard-fees-values{grid-template-columns:minmax(0,1fr) 94px;gap:8px}.dashboard-fee-value{font-size:18px}.dashboard-fee-item.due{padding:7px}}`}</style>
-      <style>{`.grid-metrics.dashboard-metrics .dashboard-stat-card{min-height:108px;padding:10px 12px}.grid-metrics.dashboard-metrics .dashboard-stat-value{width:100%;margin-top:auto;margin-bottom:auto;font-size:21px;text-align:left}.grid-metrics.dashboard-metrics .dashboard-stat-delta{margin-top:0;padding-top:5px;font-size:9px}.grid-metrics.dashboard-metrics .dashboard-fees-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.grid-metrics.dashboard-metrics .dashboard-fees-values{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:stretch;gap:10px;margin-top:7px}.grid-metrics.dashboard-metrics .dashboard-fees-note{padding-top:5px}`}</style>
+      <style>{`.grid-metrics.dashboard-metrics .dashboard-stat-card{min-height:108px;padding:10px 12px}.grid-metrics.dashboard-metrics .dashboard-stat-value{width:100%;margin-top:auto;margin-bottom:auto;font-size:21px;text-align:left}.grid-metrics.dashboard-metrics .dashboard-stat-delta{margin-top:0;padding-top:5px;font-size:9px}.grid-metrics.dashboard-metrics .dashboard-fees-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.grid-metrics.dashboard-metrics .dashboard-fees-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px;margin-top:7px}.grid-metrics.dashboard-metrics .dashboard-fees-note{padding-top:5px}.grid-metrics.dashboard-metrics .dashboard-fee-value{font-size:clamp(15px,1.35vw,21px)!important}.grid-metrics.dashboard-metrics .dashboard-fee-item.due .dashboard-fee-value{font-size:clamp(15px,1.35vw,21px)!important}`}</style>
       <style>{`.grid-metrics.dashboard-metrics .dashboard-fees-card{border-color:#e2e8fb!important;background:linear-gradient(145deg,#fff 0%,#f8f9ff 100%)!important;box-shadow:0 2px 5px rgba(22,38,75,.035),0 7px 16px rgba(22,38,75,.035)}.grid-metrics.dashboard-metrics .dashboard-fee-item:not(.due){padding:6px 8px;border:1px solid #dff2e9;border-radius:10px;background:#f4fbf7}.grid-metrics.dashboard-metrics .dashboard-fee-item.due{padding:6px 8px;border-color:#f4dfe1;border-radius:10px;background:#fff4f5}.grid-metrics.dashboard-metrics .dashboard-fee-label{font-size:9px}.grid-metrics.dashboard-metrics .dashboard-fees-note{color:#73809a}`}</style>
       <div className="grid-metrics dashboard-metrics">
-        <DashboardStatCard label="Active Leads" value={activeLeads} tone="blue" icon={<Users size={13} />} delta={isFiltered ? "Open leads · selected dates" : "Open leads · all dates"} />
-        <DashboardStatCard label="Active Students" value={enrolled} tone="green" icon={<GraduationCap size={14} />} delta={`${enrolledTotal} enrolled · ${dropoutTotal} dropout${dropoutTotal === 1 ? "" : "s"} · ${completedTotal} completed`} />
+        <DashboardStatCard label="Active Leads" value={activeLeads} tone="blue" icon={<Users size={13} />} delta={isFiltered ? "Open leads · selected dates · View list" : "Open leads · all dates · View list"} onClick={onOpenActiveLeads} />
+        <DashboardStatCard label="Active Students" value={enrolled} tone="green" icon={<GraduationCap size={14} />} delta={`${enrolledTotal} enrolled · ${dropoutTotal} dropout${dropoutTotal === 1 ? "" : "s"} · ${completedTotal} completed · View list`} onClick={onOpenActiveStudents} />
         <DashboardStatCard label="New Dropouts" value={dropoutTotal} tone="rose" icon={<UserRound size={13} />} delta={`${summary?.dropoutRate ?? 0}% of enrolled students have dropped out · View dropout list`} onClick={onOpenDropouts} />
         <DashboardStatCard label="Conversion" value={`${conversion}%`} tone="purple" icon={<TrendingUp size={13} />} delta="Share of leads converted to students" />
         <DashboardFeesCard collected={collected} due={due} students={summary?.students ?? students.length} />
@@ -8047,6 +8285,8 @@ function DashboardPanel({ summary, funnel, centreStats, students, leads, onOpenL
         <CollectionStatus collected={collected} due={due} collectionPercent={summary?.collectionPercent} studentsWithoutFeePlanOrPayment={summary?.studentsWithoutFeePlanOrPayment || 0} />
       </div>
       {dropoutsOpen && <DropoutsModal students={dropouts} meta={dropoutMeta} dropoutBalance={dropoutBalance} onPage={onDropoutPage} onClose={onCloseDropouts} />}
+      {activeLeadsOpen && <ActiveLeadsModal leads={activeLeadRows} meta={activeLeadMeta} loading={activeLeadsLoading} onPage={onActiveLeadPage} onClose={onCloseActiveLeads} />}
+      {activeStudentsOpen && <ActiveStudentsModal students={activeStudentRows} meta={activeStudentMeta} loading={activeStudentsLoading} onPage={onActiveStudentPage} onClose={onCloseActiveStudents} />}
     </>
   );
 }
@@ -8400,6 +8640,42 @@ function CollectionStatus({ collected, due, collectionPercent, studentsWithoutFe
   </div></div>;
 }
 
+function ActiveLeadsModal({ leads, meta, loading, onPage, onClose }: { leads: Lead[]; meta: PaginationMeta | null; loading: boolean; onPage: (page: number) => void; onClose: () => void }) {
+  return (
+    <div className="modal-overlay show" onClick={onClose}>
+      <div className="modal" style={{ width: 920, maxWidth: "calc(100vw - 24px)" }} onClick={(event) => event.stopPropagation()}>
+        <div className="modal-head"><div><h3>Active Leads</h3><div className="cell-sub">{meta?.total || 0} open leads in the current scope{meta?.pages ? ` · Page ${meta.page || 1} of ${meta.pages}` : ""}</div></div><button type="button" className="close-x" onClick={onClose} aria-label="Close active leads">×</button></div>
+        <div className="modal-body" style={{ overflowX: "auto" }}>
+          <table className="settings-table dropouts-list-table"><thead><tr><th>Name</th><th>Phone</th><th>Centre</th><th>Course</th><th>Stage</th><th>Counsellor</th><th>Next follow-up</th></tr></thead>
+            <tbody>{leads.map((lead) => <tr key={lead._id}><td>{lead.fullName}</td><td>{lead.phone || "-"}</td><td>{lead.centre || "-"}</td><td>{courseShortCode(lead.course)}</td><td>{lead.stage || "New Lead"}</td><td>{lead.counsellor || "Unassigned"}</td><td>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : "-"}</td></tr>)}
+              {!leads.length && <tr><td colSpan={7}><div className="empty-state">{loading ? "Loading active leads…" : "No active leads in this scope and date range."}</div></td></tr>}</tbody>
+          </table>
+          <Pager meta={meta} label="active leads" onPage={onPage} />
+        </div>
+        <div className="modal-foot"><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
+}
+
+function ActiveStudentsModal({ students, meta, loading, onPage, onClose }: { students: Student[]; meta: PaginationMeta | null; loading: boolean; onPage: (page: number) => void; onClose: () => void }) {
+  return (
+    <div className="modal-overlay show" onClick={onClose}>
+      <div className="modal" style={{ width: 920, maxWidth: "calc(100vw - 24px)" }} onClick={(event) => event.stopPropagation()}>
+        <div className="modal-head"><div><h3>Active Students</h3><div className="cell-sub">{meta?.total || 0} active students in the current scope{meta?.pages ? ` · Page ${meta.page || 1} of ${meta.pages}` : ""}</div></div><button type="button" className="close-x" onClick={onClose} aria-label="Close active students">×</button></div>
+        <div className="modal-body" style={{ overflowX: "auto" }}>
+          <table className="settings-table dropouts-list-table"><thead><tr><th>Name</th><th>Admission no.</th><th>Phone</th><th>Centre</th><th>Course</th><th>Batch</th><th>Course status</th></tr></thead>
+            <tbody>{students.map((student) => <tr key={student._id}><td>{student.fullName}</td><td>{student.admissionNumber || "-"}</td><td>{student.phone || "-"}</td><td>{student.centre || "-"}</td><td>{courseShortCode(student.course)}</td><td>{student.batch || "-"}</td><td>{studentStatusLabel(student.status)}</td></tr>)}
+              {!students.length && <tr><td colSpan={7}><div className="empty-state">{loading ? "Loading active students…" : "No active students in this scope and date range."}</div></td></tr>}</tbody>
+          </table>
+          <Pager meta={meta} label="active students" onPage={onPage} />
+        </div>
+        <div className="modal-foot"><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
+}
+
 function DropoutsModal({ students, meta, dropoutBalance, onPage, onClose }: { students: DropoutRow[]; meta: PaginationMeta | null; dropoutBalance: number; onPage: (page: number) => void; onClose: () => void }) {
   return (
     <div className="modal-overlay show" onClick={onClose}>
@@ -8652,7 +8928,7 @@ function LeadsPanel(props: {
     <div className="leads-prototype">
       <div className="filter-bar leads-filter-bar">
         <input className="fbtn lead-search-input" value={props.filters.q} onChange={(event) => { props.setFilters({ ...props.filters, q: event.target.value }); props.onPage(1); }} onKeyDown={(event) => { if (event.key === "Enter") props.onSearch(); }} placeholder="Search leads..." />
-        <select className="fbtn" value={props.filters.stage} onChange={(event) => { props.setFilters({ ...props.filters, stage: event.target.value }); props.onPage(1); }}><option value="">All stages</option>{stages.slice(0, 4).map((stage) => <option key={stage}>{stage}</option>)}</select>
+        <select className="fbtn" value={props.filters.stage} onChange={(event) => { props.setFilters({ ...props.filters, stage: event.target.value }); props.onPage(1); }}><option value="">All stages</option><option value="__active__">Active leads</option>{stages.slice(0, 4).map((stage) => <option key={stage}>{stage}</option>)}</select>
         <select className="fbtn" value={props.filters.leadFeedback} onChange={(event) => { props.setFilters({ ...props.filters, leadFeedback: event.target.value }); props.onPage(1); }}><option value="">All statuses</option>{leadFeedbackOptions.map((feedback) => <option key={feedback}>{feedback}</option>)}</select>
         <select className="fbtn" value={props.filters.centre} onChange={(event) => { props.setFilters({ ...props.filters, centre: event.target.value }); props.onPage(1); }}><option value="">All centres</option>{props.centres.map((centre) => <option key={centre}>{centre}</option>)}</select>
         <select className="fbtn" value={props.filters.counsellor} onChange={(event) => { props.setFilters({ ...props.filters, counsellor: event.target.value }); props.onPage(1); }}>
@@ -9118,7 +9394,7 @@ function DropoutModal({
   );
 }
 
-function StudentsPanel({ title, students, meta, batches = [], canAssign = false, canChangeStudentStatus = false, onChangeStudentStatus, canDelete = false, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers = [], onPage, onPatch, onDelete, onEdit, onOpen }: { title: string; students: Student[]; meta: PaginationMeta | null; batches?: Batch[]; canAssign?: boolean; canChangeStudentStatus?: boolean; onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed", dropout?: { dropoutDate: string; dropoutReason: string; dropoutNotes: string }) => Promise<void>; canDelete?: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers?: Counsellor[]; onPage: (page: number) => void; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void }) {
+function StudentsPanel({ title, students, meta, lifecycleFilter = "", onClearLifecycleFilter, batches = [], canAssign = false, canChangeStudentStatus = false, onChangeStudentStatus, canDelete = false, canApproveDelete, onReviewDelete, onViewDeleteStatus, teachers = [], onPage, onPatch, onDelete, onEdit, onOpen }: { title: string; students: Student[]; meta: PaginationMeta | null; lifecycleFilter?: string; onClearLifecycleFilter?: () => void; batches?: Batch[]; canAssign?: boolean; canChangeStudentStatus?: boolean; onChangeStudentStatus: (id: string, status: "Active" | "Dropout" | "Completed", dropout?: { dropoutDate: string; dropoutReason: string; dropoutNotes: string }) => Promise<void>; canDelete?: boolean; canApproveDelete?: (student: Student) => boolean; onReviewDelete?: (student: Student) => void; onViewDeleteStatus?: (student: Student) => void; teachers?: Counsellor[]; onPage: (page: number) => void; onPatch: (id: string, updates: Partial<Student>) => void; onDelete: (student: Student) => void; onEdit: (student: Student) => void; onOpen: (student: Student) => void }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -9143,7 +9419,7 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
   const normalized = search.trim().toLowerCase();
   const filteredStudents = students.filter((student) => {
     const matchesSearch = !normalized || [student.fullName, student.admissionNumber, student.phone, student.studentLocation, student.course, student.centre, student.batch, student.source].some((value) => String(value || "").toLowerCase().includes(normalized));
-    const matchesStatus = !statusFilter || enrollmentStatusFor(student) === statusFilter;
+    const matchesStatus = !statusFilter || studentStatusSelection(student) === statusFilter;
     const matchesSource = !sourceFilter || String(student.source || "Website").toLowerCase() === sourceFilter.toLowerCase();
     const matchesDeletion = !deletionOnlyFilter || student.deleteApproval?.status === "pending";
     return matchesSearch && matchesStatus && matchesSource && matchesDeletion;
@@ -9152,8 +9428,9 @@ function StudentsPanel({ title, students, meta, batches = [], canAssign = false,
   return (
     <div className="students-prototype">
       <div className="filter-bar students-filter-bar">
+        {lifecycleFilter && <button type="button" className="fbtn" onClick={onClearLifecycleFilter}>Showing {lifecycleFilter} students · Clear filter</button>}
         <input className="fbtn" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={title === "My candidates" ? "Search my candidates..." : "Search all candidates..."} />
-        {canAssign && <select className="fbtn" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All student statuses</option>{enrollmentStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select>}
+        {canAssign && <select className="fbtn" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All student statuses</option>{studentStatuses.map((status) => <option key={status} value={status}>{studentStatusLabel(status)}</option>)}</select>}
         <select className="fbtn" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
           <option value="">All sources</option>
           {availableSources.map((source) => (
@@ -16410,6 +16687,16 @@ function LeadDrawer({
                 <div className="kv-row"><span className="k">Status</span><span className="v"><span className={`badge ${leadFeedbackBadgeClass(lead.leadFeedback)}`}>{normalizeLeadFeedbackStatus(lead.leadFeedback)}</span></span></div>
                 <div className="kv-row"><span className="k">Student location</span><span className="v">{lead.studentLocation || "-"}</span></div>
                 <div className="kv-row"><span className="k">City</span><span className="v">{lead.city || "-"}</span></div>
+                {lead.isCareerCompass && (
+                  <>
+                    <div className="kv-row"><span className="k">Career Compass</span><span className="v">Student enquiry</span></div>
+                    <div className="kv-row"><span className="k">College</span><span className="v">{lead.careerCompass?.college || "-"}</span></div>
+                    <div className="kv-row"><span className="k">Degree</span><span className="v">{lead.careerCompass?.degree || "-"}</span></div>
+                    {lead.careerCompass?.subject && <div className="kv-row"><span className="k">Main subject</span><span className="v">{lead.careerCompass.subject}</span></div>}
+                    <div className="kv-row"><span className="k">Contact consent</span><span className="v">{lead.careerCompass?.consentedAt ? `Given ${formatDateTime(lead.careerCompass.consentedAt)}` : "Given"}</span></div>
+                    {lead.careerCompass?.marketingUpdates && <div className="kv-row"><span className="k">Programme updates</span><span className="v">Opted in</span></div>}
+                  </>
+                )}
                 {lead.ipAddress && (
                   <div className="kv-row"><span className="k">Submitter IP</span><span className="v" style={{ fontFamily: "monospace", fontSize: "12px" }}>{lead.ipAddress}</span></div>
                 )}
@@ -18990,6 +19277,8 @@ function ProfilePanel({
             </div>
             {internshipAssignment && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onInternshipDelete(student)}><Trash2 size={14} /> Remove</button>}
           </div>
+          {student.classroomNpsWaiver?.active && <div className="kv-row"><span className="k">Classroom feedback waiver</span><span className="v">Active — {student.classroomNpsWaiver.reason} ({student.classroomNpsWaiver.changedBy || "Admin"}, {formatDate(student.classroomNpsWaiver.changedAt)})</span></div>}
+          {Boolean(student.classroomNpsWaiverHistory?.length) && <div className="field full"><b>Waiver audit history</b>{student.classroomNpsWaiverHistory!.slice().reverse().map((entry, index) => <div className="cell-sub" key={`${entry.changedAt || "waiver"}-${index}`}>{entry.active ? "Waiver applied" : "Waiver removed"} — {entry.reason || "No reason recorded"} ({entry.changedBy || "Admin"}, {formatDate(entry.changedAt)})</div>)}</div>}
           <form className="field-grid feedback-form internship-form" onSubmit={(event) => onInternshipSave(event, student)}>
             <div className="field"><RequiredLabel required>Hospital / facility name</RequiredLabel><input name="facilityName" required defaultValue={internshipAssignment?.facilityName || ""} /></div>
             <div className="field"><label>Facility location</label><input name="facilityLocation" defaultValue={internshipAssignment?.facilityLocation || student.centre || ""} /></div>
@@ -19005,6 +19294,11 @@ function ProfilePanel({
             <div className="field"><RequiredLabel required>Duration unit</RequiredLabel><select name="durationUnit" required value={internshipDurationUnitDraft} onChange={changeInternshipDurationUnit}>{internshipDurationUnits.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></div>
             <div className="field"><RequiredLabel required>Status</RequiredLabel><select name="status" required defaultValue={internshipAssignment?.status || "Assigned"}>{internshipStatuses.map((status) => <option key={status}>{status}</option>)}</select></div>
             <div className="field"><label>Department rotation</label><input name="departmentRotation" defaultValue={internshipAssignment?.departmentRotation || ""} placeholder="Front office, billing, ward, OPD..." /></div>
+            <div className="field full" style={{ border: "1px solid var(--border, #dbe3f0)", borderRadius: 12, padding: 14 }}>
+              <label style={{ display: "flex", alignItems: "flex-start", justifyContent: "flex-start", gap: 9, width: "auto", maxWidth: "none", margin: 0, padding: 0, textAlign: "left", textTransform: "none", fontWeight: 700 }}><input name="waiveClassroomNps" type="checkbox" value="true" defaultChecked={Boolean(student.classroomNpsWaiver?.active)} style={{ width: 16, minWidth: 16, height: 16, flex: "0 0 16px", margin: "2px 0 0", padding: 0 }} /> <span>Waive the Classroom Completion feedback requirement for this student</span></label>
+              <span className="field-help">Use this only if the student has already started or completed an internship and cannot be reached to submit the rating. This exception applies only to this student. Other feedback requirements still apply.</span>
+              <div className="field" style={{ marginTop: 10 }}><label htmlFor={`classroom-nps-waiver-reason-${student._id}`}>Waiver reason {student.classroomNpsWaiver?.active ? "(saved with the existing waiver)" : "(required when waiving)"}</label><textarea id={`classroom-nps-waiver-reason-${student._id}`} name="classroomNpsWaiverReason" defaultValue={student.classroomNpsWaiver?.reason || ""} readOnly={Boolean(student.classroomNpsWaiver?.active)} maxLength={500} placeholder="Explain why the student cannot be followed up for this feedback." /></div>
+            </div>
             <div className="profile-edit-actions"><button className="btn btn-primary"><CheckCircle2 size={15} /> {internshipAssignment ? "Update internship" : "Assign internship"}</button></div>
           </form>
           {internshipAssignment && <div className="kv-row"><span className="k">Last updated</span><span className="v">{formatDate(internshipAssignment.updatedAt)} by {internshipAssignment.assignedBy || "Admin"}</span></div>}

@@ -21,6 +21,7 @@ const loadStudentLms = () => import("../imports/StudentLms/StudentLms");
 const loadCertificateVerify = () => import("../imports/CertificateVerify/CertificateVerify");
 const loadApplyNow = () => import("../imports/ApplyNow/ApplyNow");
 const loadBracRegistration = () => import("../imports/BracRegistration/BracRegistration");
+const loadCareerCompass = () => import("../imports/CareerCompass/CareerCompass");
 
 const HomePage = lazy(loadHomePage);
 const CareersPage = lazy(loadCareersPage);
@@ -41,6 +42,7 @@ const StudentLms = lazy(loadStudentLms);
 const CertificateVerify = lazy(loadCertificateVerify);
 const ApplyNow = lazy(loadApplyNow);
 const BracRegistration = lazy(loadBracRegistration);
+const CareerCompass = lazy(loadCareerCompass);
 
 const preloadByHash: Record<string, () => Promise<unknown>> = {
   "#emt": loadEmergencyMedicalTechnician,
@@ -65,6 +67,8 @@ const preloadByHash: Record<string, () => Promise<unknown>> = {
   "#brac-registeration": loadBracRegistration,
   "#bracregistration": loadBracRegistration,
   "#bracregisteration": loadBracRegistration,
+  "#compass": loadCareerCompass,
+  "#career-compass": loadCareerCompass,
   "": loadHomePage,
 };
 
@@ -182,6 +186,18 @@ const SEO_BY_HASH: Record<string, SeoConfig> = {
     description: "Register for iMED Academy Healthcare Career Programme at Dr. Bhim Rao Ambedkar College.",
     path: "/#brac-registration",
   },
+  "#compass": {
+    title: "iMED Career Compass | Career Starting Plan",
+    description:
+      "Take the ten-minute iMED Career Compass assessment in English or Manglish and get your Career Starting Plan, matched roles, and 90-day roadmap.",
+    path: "/#compass",
+  },
+  "#career-compass": {
+    title: "iMED Career Compass | Career Starting Plan",
+    description:
+      "Take the ten-minute iMED Career Compass assessment in English or Manglish and get your Career Starting Plan, matched roles, and 90-day roadmap.",
+    path: "/#compass",
+  },
 };
 
 function upsertMeta(attr: "name" | "property", key: string, value: string) {
@@ -234,8 +250,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, "");
     const fallback = SEO_BY_HASH[""];
-    const seo = SEO_BY_HASH[hash] || fallback;
+    const seo =
+      pathname === "/compass" || pathname === "/career-compass"
+        ? SEO_BY_HASH["#compass"]
+        : SEO_BY_HASH[hash] || fallback;
     const canonical = `${window.location.origin}${seo.path}`;
 
     document.title = seo.title;
@@ -511,8 +531,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, "");
+  const isCompassRoute =
+    pathname === "/compass" ||
+    pathname === "/career-compass" ||
+    hash.toLowerCase().startsWith("#compass") ||
+    hash.toLowerCase().startsWith("#career-compass");
+
   let page = <HomePage onOpenCareers={openCareers} />;
-  if (hash === "#emt") {
+  if (isCompassRoute) {
+    page = <CareerCompass />;
+  } else if (hash === "#emt") {
     page = <EmergencyMedicalTechnician />;
   } else if (hash === "#ha") {
     page = <HospitalAdministration />;
@@ -551,6 +580,7 @@ export default function App() {
   }
 
   const showFloatingWhatsApp =
+    !isCompassRoute &&
     !hash.startsWith("#admin") &&
     !hash.startsWith("#student") &&
     !hash.startsWith("#verify=") &&

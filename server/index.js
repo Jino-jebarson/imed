@@ -300,10 +300,33 @@ const leadSchema = new mongoose.Schema({
   userAgent: { type: String, default: "" },
   isSuspectedConsultancy: { type: Boolean, default: false },
   consultancyFlagReason: { type: String, default: "" },
+  isCareerCompass: { type: Boolean, default: false, index: true },
+  careerCompass: {
+    reportId: { type: String, default: "", trim: true },
+    phoneKey: { type: String, default: "", trim: true },
+    college: { type: String, default: "", trim: true },
+    degree: { type: String, default: "", trim: true },
+    subject: { type: String, default: "", trim: true },
+    consentedAt: { type: Date },
+    consentVersion: { type: String, default: "" },
+    marketingUpdates: { type: Boolean, default: false },
+    resultTokenHash: { type: String, default: "", select: false },
+    results: {
+      completedAt: { type: Date },
+      answers: { type: mongoose.Schema.Types.Mixed },
+      answerDetails: { type: mongoose.Schema.Types.Mixed },
+      scores: { type: mongoose.Schema.Types.Mixed },
+    },
+  },
   assignedAt: { type: Date },
   assignedBy: { type: String, default: "" },
   activities: [activitySchema],
 }, { timestamps: true });
+
+leadSchema.index({ "careerCompass.phoneKey": 1 }, {
+  unique: true,
+  partialFilterExpression: { isCareerCompass: true, "careerCompass.phoneKey": { $type: "string", $gt: "" } },
+});
 
 const cashDepositSchema = new mongoose.Schema({
   _id: { type: mongoose.Schema.Types.ObjectId, default: () => new mongoose.Types.ObjectId() },
@@ -396,6 +419,20 @@ const studentSchema = new mongoose.Schema({
   lmsAccessEnabled: { type: Boolean, default: false },
   lmsAccessGeneratedAt: { type: Date },
   lmsAccessGeneratedBy: { type: String, default: "" },
+  classroomNpsWaiver: {
+    active: { type: Boolean, default: false },
+    reason: { type: String, default: "", trim: true },
+    changedBy: { type: String, default: "" },
+    changedByRole: { type: String, default: "" },
+    changedAt: { type: Date },
+  },
+  classroomNpsWaiverHistory: [{
+    active: { type: Boolean, required: true },
+    reason: { type: String, default: "", trim: true },
+    changedBy: { type: String, default: "" },
+    changedByRole: { type: String, default: "" },
+    changedAt: { type: Date, default: Date.now },
+  }],
   admissionPaymentMode: { type: String, enum: [...admissionPaymentModeValues, ""], default: "" },
   admissionUpfrontAmount: { type: Number, default: 0 },
   admissionFinalizedAt: { type: Date },
@@ -1117,6 +1154,20 @@ function canUseLeads(user) {
   return isHeadAdmin(user) || isFranchiseSuperAdmin(user) || isCounsellorAccount(user);
 }
 
+async function isKochiCompassStaff(user) {
+  if (isHeadSuperAdmin(user)) return true;
+  if (!user?.franchiseId) return false;
+  const kochi = await Centre.findOne({ name: { $regex: /^kochi$/i }, active: true }).select("_id").lean();
+  if (!kochi || String(user.franchiseId) !== String(kochi._id)) return false;
+  return isFranchiseUser(user) || isHeadBranchScoped(user) || isCenterAdmin(user);
+}
+
+async function applyCareerCompassVisibility(req, filter) {
+  if (await isKochiCompassStaff(req.user)) return filter;
+  filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), { isCareerCompass: { $ne: true } }];
+  return filter;
+}
+
 function canAssignStaff(user) {
   return isHeadAdmin(user) || isFranchiseSuperAdmin(user) || isOperationsAccount(user);
 }
@@ -1416,6 +1467,7 @@ async function scopedDataFilter(req, query = {}) {
 
 async function canAccessRecord(req, record) {
   const rawRecord = typeof record?.toObject === "function" ? record.toObject() : record;
+  if (rawRecord?.isCareerCompass && !(await isKochiCompassStaff(req.user))) return false;
   const hasCounsellorOwner = rawRecord && Object.prototype.hasOwnProperty.call(rawRecord, "counsellor");
   const hasTeacherOwner = rawRecord && Object.prototype.hasOwnProperty.call(rawRecord, "teacher");
   const counsellorOwner = String(rawRecord?.counsellor || "");
@@ -1658,13 +1710,16 @@ function buildNpsEligibility({ student = {}, topics = [], internship = null, res
       reason = eligible ? "Internship is marked complete" : "Available after internship completion";
     }
     const response = responseMap.get(touchpoint);
+    const waived = touchpoint === "post_classroom" && Boolean(student.classroomNpsWaiver?.active);
     return {
       touchpoint,
       label: npsTouchpointLabels[touchpoint],
       eligible,
       submitted: Boolean(response),
-      required: eligible && !response,
-      reason,
+      waived,
+      waiverReason: waived ? student.classroomNpsWaiver.reason || "Waived by admin" : "",
+      required: eligible && !response && !waived,
+      reason: waived ? "This feedback requirement was waived by an admin" : reason,
       availableSince: eligible ? (touchpoint === "post_internship" ? internship?.actualEndDate || internship?.updatedAt : new Date()) : null,
       response: response ? publicNpsResponse(response) : null,
     };
@@ -2308,7 +2363,7 @@ app.get("/api/admin/geo-location", async (req, res) => {
 });
 
 app.get("/api/admin/dashboard/summary", requireAuth, async (req, res) => {
-  const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
+  const leadFilter = await applyCareerCompassVisibility(req, { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) });
   const studentFilter = await dashboardStudentFilter(req);
   const studentScopeFilter = await scopedDataFilter(req, req.query);
   const leadIdsInPeriod = await Lead.distinct("_id", leadFilter);
@@ -2380,7 +2435,7 @@ app.get("/api/admin/dashboard/summary", requireAuth, async (req, res) => {
 });
 
 app.get("/api/admin/dashboard/funnel", requireAuth, async (req, res) => {
-  const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
+  const leadFilter = await applyCareerCompassVisibility(req, { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) });
   const studentFilter = await dashboardStudentFilter(req);
 
   const allStages = ["New Lead", "Contacted", "Counselling", "Demo / Visit", "Admission", "Enrolled", "Alumni"];
@@ -2391,16 +2446,17 @@ app.get("/api/admin/dashboard/funnel", requireAuth, async (req, res) => {
     Student.countDocuments({ ...studentFilter, studentStatus: "Dropout" }),
     Student.countDocuments({ ...studentFilter, studentStatus: "Completed" }),
   ]);
+  const totalEnrolledStudents = activeStudents + dropoutStudents + studentCompleted;
   const data = allStages.map((stage) => {
-    if (stage === "Enrolled") return { stage, count: activeStudents };
+    if (stage === "Enrolled") return { stage, count: totalEnrolledStudents };
     if (stage === "Alumni") return { stage, count: studentCompleted };
     return { stage, count: leadGroups.find((item) => item._id === stage)?.count || 0 };
   });
-  res.json({ ok: true, data: [...data, { stage: "Dropout", count: dropoutStudents }], trainingCount: studentTraining });
+  res.json({ ok: true, data: [...data, { stage: "Active Students", count: activeStudents }, { stage: "Dropout", count: dropoutStudents }], trainingCount: studentTraining });
 });
 
 app.get("/api/admin/dashboard/centres", requireAuth, async (req, res) => {
-  const leadFilter = { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) };
+  const leadFilter = await applyCareerCompassVisibility(req, { ...(await scopedDataFilter(req, req.query)), ...dateFilter(req.query) });
   const studentFilter = await dashboardStudentFilter(req);
   if (!leadFilter.centre) leadFilter.centre = { $nin: ["", null] };
   if (!studentFilter.centre) studentFilter.centre = { $nin: ["", null] };
@@ -2542,7 +2598,13 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
     }
   }
   if (status && status !== "all") {
-    if (status === "Placed" || status === "Alumni") {
+    if (status === "Active") {
+      baseFilter.studentStatus = "Active";
+    } else if (status === "Dropout" || status === "Dropped") {
+      addAndCondition(baseFilter, { $or: [{ studentStatus: "Dropout" }, { status: "Dropped" }] });
+    } else if (status === "Completed") {
+      baseFilter.studentStatus = "Completed";
+    } else if (status === "Placed" || status === "Alumni") {
       baseFilter.status = { $in: ["Placed", "Alumni"] };
     } else if (status === "In Training") {
       baseFilter.status = { $in: ["Fees Decided", "Fees Collected", "Active Student", "In Training"] };
@@ -2560,7 +2622,7 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
 
   // Fetch student records matching the filter
   const students = await Student.find(baseFilter)
-    .select("fullName phone email parentMobile centre course batch counsellor counsellorName source status totalFee paidAmount admissionNumber createdAt placementCompany placementSalary")
+    .select("fullName phone email parentMobile centre course batch counsellor counsellorName source status studentStatus dropoutReason dropoutDate totalFee paidAmount admissionNumber enrolledAt createdAt placementCompany placementSalary")
     .sort({ createdAt: -1 })
     .lean();
 
@@ -2577,12 +2639,14 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
   // Build matrix grouped by Centre
   const matrix = centreList.map((cName) => {
     const branchStudents = students.filter((s) => String(s.centre || "Unassigned").trim().toLowerCase() === String(cName).trim().toLowerCase());
+    const lifecycleStatus = (student) => student.studentStatus || (student.status === "Dropped" ? "Dropout" : ["Course Completed", "Alumni", "Placed"].includes(student.status) ? "Completed" : "Active");
     const enrolled = branchStudents.filter((s) => ["Enrolled", "Admission", "Admission Completed"].includes(s.status)).length;
     const inTraining = branchStudents.filter((s) => ["Fees Decided", "Fees Collected", "Active Student", "In Training"].includes(s.status)).length;
     const classroomComplete = branchStudents.filter((s) => s.status === "Classroom Complete").length;
-    const courseCompleted = branchStudents.filter((s) => s.status === "Course Completed").length;
+    const activeStudents = branchStudents.filter((s) => lifecycleStatus(s) === "Active").length;
+    const courseCompleted = branchStudents.filter((s) => s.status === "Course Completed" || (lifecycleStatus(s) === "Completed" && !["Alumni", "Placed"].includes(s.status))).length;
     const placed = branchStudents.filter((s) => ["Placed", "Alumni"].includes(s.status)).length;
-    const dropped = branchStudents.filter((s) => s.status === "Dropped").length;
+    const dropped = branchStudents.filter((s) => lifecycleStatus(s) === "Dropout").length;
     const total = branchStudents.length;
 
     const dropoutRate = total > 0 ? Number(((dropped / total) * 100).toFixed(1)) : 0;
@@ -2592,6 +2656,7 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
     return {
       centre: cName,
       enrolled,
+      activeStudents,
       inTraining,
       classroomComplete,
       courseCompleted,
@@ -2611,6 +2676,7 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
   const grandTotal = {
     centre: "All Branches (Total)",
     enrolled: matrix.reduce((acc, row) => acc + row.enrolled, 0),
+    activeStudents: matrix.reduce((acc, row) => acc + row.activeStudents, 0),
     inTraining: matrix.reduce((acc, row) => acc + row.inTraining, 0),
     classroomComplete: matrix.reduce((acc, row) => acc + row.classroomComplete, 0),
     courseCompleted: matrix.reduce((acc, row) => acc + row.courseCompleted, 0),
@@ -2628,16 +2694,18 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
   students.forEach((s) => {
     const cName = s.course || "Other";
     if (!courseMap.has(cName)) {
-      courseMap.set(cName, { course: cName, enrolled: 0, inTraining: 0, classroomComplete: 0, courseCompleted: 0, placed: 0, dropped: 0, total: 0 });
+      courseMap.set(cName, { course: cName, enrolled: 0, activeStudents: 0, inTraining: 0, classroomComplete: 0, courseCompleted: 0, placed: 0, dropped: 0, total: 0 });
     }
     const item = courseMap.get(cName);
+    const lifecycleStatus = s.studentStatus || (s.status === "Dropped" ? "Dropout" : ["Course Completed", "Alumni", "Placed"].includes(s.status) ? "Completed" : "Active");
     item.total += 1;
+    if (lifecycleStatus === "Active") item.activeStudents += 1;
     if (["Enrolled", "Admission", "Admission Completed"].includes(s.status)) item.enrolled += 1;
-    else if (["Fees Decided", "Fees Collected", "Active Student", "In Training"].includes(s.status)) item.inTraining += 1;
+    if (["Fees Decided", "Fees Collected", "Active Student", "In Training"].includes(s.status)) item.inTraining += 1;
     else if (s.status === "Classroom Complete") item.classroomComplete += 1;
-    else if (s.status === "Course Completed") item.courseCompleted += 1;
+    else if (s.status === "Course Completed" || (lifecycleStatus === "Completed" && !["Alumni", "Placed"].includes(s.status))) item.courseCompleted += 1;
     else if (["Placed", "Alumni"].includes(s.status)) item.placed += 1;
-    else if (s.status === "Dropped") item.dropped += 1;
+    if (lifecycleStatus === "Dropout") item.dropped += 1;
   });
 
   const courseBreakdown = Array.from(courseMap.values()).sort((a, b) => b.total - a.total);
@@ -2655,11 +2723,59 @@ app.get("/api/admin/reports/student-status", requireAuth, async (req, res) => {
   });
 });
 
+app.get("/api/admin/career-compass", requireAuth, async (req, res) => {
+  if (!(await isKochiCompassStaff(req.user))) return sendError(res, 403, "Career Compass access is limited to Super Admin and Kochi branch staff");
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  const baseFilter = { isCareerCompass: true };
+  if (String(q).trim()) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    baseFilter.$or = [
+      { fullName: { $regex: escaped, $options: "i" } },
+      { phone: { $regex: escaped, $options: "i" } },
+      { "careerCompass.college": { $regex: escaped, $options: "i" } },
+      { "careerCompass.reportId": { $regex: escaped, $options: "i" } },
+    ];
+  }
+  const attentionCheck = ["passed", "review"].includes(String(req.query.attentionCheck || "")) ? String(req.query.attentionCheck) : "all";
+  const filter = { ...baseFilter };
+  if (attentionCheck === "passed") {
+    filter["careerCompass.results.completedAt"] = { $exists: true, $ne: null };
+    filter["careerCompass.results.answers.r_att"] = 2;
+  } else if (attentionCheck === "review") {
+    filter["careerCompass.results.completedAt"] = { $exists: true, $ne: null };
+    filter["careerCompass.results.answers.r_att"] = { $in: [1, 3, 4, 5] };
+  }
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const [rows, total, attentionSummary] = await Promise.all([
+    Lead.find(filter).select("fullName phone centre franchiseId createdAt careerCompass").sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Lead.countDocuments(filter),
+    Lead.aggregate([
+      { $match: baseFilter },
+      { $project: { completedAt: "$careerCompass.results.completedAt", answer: "$careerCompass.results.answers.r_att" } },
+      { $match: { completedAt: { $exists: true, $ne: null }, answer: { $in: [1, 2, 3, 4, 5] } } },
+      { $group: { _id: null, total: { $sum: 1 }, passed: { $sum: { $cond: [{ $eq: ["$answer", 2] }, 1, 0] } } } },
+    ]),
+  ]);
+  const answered = attentionSummary[0]?.total || 0;
+  const passed = attentionSummary[0]?.passed || 0;
+  res.json({ ok: true, data: rows, meta: { page, limit, total, pages: Math.ceil(total / limit), hasPrev: page > 1, hasNext: page * limit < total }, attentionCheck: { answered, passed, needsReview: answered - passed, passRate: answered ? Math.round((passed / answered) * 100) : 0 } });
+});
+
+app.delete("/api/admin/career-compass/:id", requireAuth, async (req, res) => {
+  if (!(await isKochiCompassStaff(req.user))) return sendError(res, 403, "Career Compass access is limited to Super Admin and Kochi branch staff");
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid Career Compass candidate");
+  const lead = await Lead.findOneAndDelete({ _id: req.params.id, isCareerCompass: true }).select("_id").lean();
+  if (!lead) return sendError(res, 404, "Career Compass candidate not found");
+  return res.json({ ok: true, data: { _id: lead._id } });
+});
+
 app.get("/api/admin/leads", requireAuth, async (req, res) => {
   if (!canUseLeads(req.user)) return sendError(res, 403, "Lead access is restricted to counsellor and admin accounts");
   const { q = "", stage = "", centre = "", course = "", counsellor = "", leadFeedback = "" } = req.query;
   const filter = { ...dateFilter(req.query) };
-  if (stage) filter.stage = stage;
+  if (stage === "__active__") filter.stage = { $nin: ["Enrolled", "Alumni", "Lost", "Dropped", "Not Interested"] };
+  else if (stage) filter.stage = stage;
   if (leadFeedback) filter.leadFeedback = leadFeedback;
   if (centre) filter.centre = centre;
   if (course) filter.course = course;
@@ -2672,13 +2788,14 @@ app.get("/api/admin/leads", requireAuth, async (req, res) => {
   }
   if (isCounsellorAccount(req.user)) filter.counsellor = req.user.name;
   Object.assign(filter, await scopedDataFilter(req, req.query));
+  await applyCareerCompassVisibility(req, filter);
   if (q) {
     const searchFilter = [{ fullName: { $regex: q, $options: "i" } }, { phone: { $regex: q, $options: "i" } }, { email: { $regex: q, $options: "i" } }];
     if (filter.$or) {
-      filter.$and = [{ $or: filter.$or }, { $or: searchFilter }];
+      filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), { $or: filter.$or }, { $or: searchFilter }];
       delete filter.$or;
     } else {
-      filter.$or = searchFilter;
+      filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), { $or: searchFilter }];
     }
   }
   const { page, limit, skip } = paginationFromQuery(req.query);
@@ -2720,6 +2837,7 @@ app.get("/api/admin/leads/followups", requireAuth, async (req, res) => {
   if (!canUseLeads(req.user)) return sendError(res, 403, "Lead access is restricted to counsellor and admin accounts");
   const filter = { nextFollowUp: { $exists: true, $ne: null } };
   Object.assign(filter, await scopedDataFilter(req, req.query));
+  await applyCareerCompassVisibility(req, filter);
   if (isCounsellorAccount(req.user)) filter.counsellor = req.user.name;
   const leads = await Lead.find(filter).sort({ nextFollowUp: 1 }).limit(100).lean();
   res.json({ ok: true, data: leads });
@@ -2737,6 +2855,7 @@ app.get("/api/admin/leads/assigned", requireAuth, async (req, res) => {
     ],
   };
   Object.assign(filter, await scopedDataFilter(req, req.query));
+  await applyCareerCompassVisibility(req, filter);
   if (isCounsellorAccount(req.user)) filter.counsellor = req.user.name;
   const leads = await Lead.find(filter).sort({ assignedAt: -1, updatedAt: -1, createdAt: -1 }).limit(100).lean();
   res.json({ ok: true, data: leads });
@@ -2746,6 +2865,7 @@ app.get("/api/admin/admissions", requireAuth, async (req, res) => {
   if (!canUseLeads(req.user)) return sendError(res, 403, "Lead access is restricted to counsellor and admin accounts");
   const leadFilter = { stage: "Admission" };
   Object.assign(leadFilter, await scopedDataFilter(req, req.query));
+  await applyCareerCompassVisibility(req, leadFilter);
   if (isCounsellorAccount(req.user)) leadFilter.counsellor = req.user.name;
 
   const studentFilter = { leadId: { $exists: true, $ne: null } };
@@ -2763,6 +2883,7 @@ app.get("/api/admin/admissions/pending-count", requireAuth, async (req, res) => 
   if (!canUseLeads(req.user)) return sendError(res, 403, "Lead access is restricted to counsellor and admin accounts");
   const leadFilter = { stage: "Admission" };
   Object.assign(leadFilter, await scopedDataFilter(req, req.query));
+  await applyCareerCompassVisibility(req, leadFilter);
   if (isCounsellorAccount(req.user)) leadFilter.counsellor = req.user.name;
 
   const studentFilter = { leadId: { $exists: true, $ne: null } };
@@ -3338,22 +3459,31 @@ app.post("/api/admin/documents/:type/:id/:field", requireAuth, leadDocumentUploa
   if (type === "lead") {
     await Student.findOneAndUpdate({ leadId: record._id }, { [field]: docData });
   } else if (type === "student" && record.leadId) {
-    await Lead.findByIdAndUpdate(record.leadId, { [field]: docData });
+    const linkedLead = await Lead.findById(record.leadId).select("isCareerCompass franchiseId centre").lean();
+    if (linkedLead && (!linkedLead.isCareerCompass || await canAccessRecord(req, linkedLead))) {
+      await Lead.findByIdAndUpdate(record.leadId, { [field]: docData });
+    }
   }
 
   res.json({ ok: true, data: record });
 });
 
 app.get("/api/admin/students", requireAuth, async (req, res) => {
-  const { q = "", status = "", centre = "", course = "", counsellor = "", source = "", emiOnly = "" } = req.query;
-  const filter = { ...dateFilter(req.query) };
+  const { q = "", status = "", centre = "", course = "", counsellor = "", source = "", emiOnly = "", lifecycle = "" } = req.query;
+  const filter = lifecycle ? {} : { ...dateFilter(req.query) };
   if (status) filter.status = status;
+  if (["Active", "Dropout", "Completed"].includes(String(lifecycle))) {
+    filter.studentStatus = String(lifecycle);
+    const enrollmentCondition = enrollmentDateCondition(req.query);
+    if (enrollmentCondition) addAndCondition(filter, enrollmentCondition);
+  }
   if (centre) filter.centre = centre;
   if (course) filter.course = course;
   if (counsellor) filter.counsellor = counsellor;
   if (source) {
     const escapedSource = String(source).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const matchingLeads = await Lead.find({ source: { $regex: `^${escapedSource}$`, $options: "i" } }).select("_id").lean();
+    const matchingLeadFilter = await applyCareerCompassVisibility(req, { source: { $regex: `^${escapedSource}$`, $options: "i" } });
+    const matchingLeads = await Lead.find(matchingLeadFilter).select("_id").lean();
     const matchingLeadIds = matchingLeads.map((l) => l._id);
     const sourceCondition = {
       $or: [
@@ -3397,10 +3527,11 @@ app.get("/api/admin/students", requireAuth, async (req, res) => {
   const { page, limit, skip } = paginationFromQuery(req.query);
   const [total, students] = await Promise.all([
     Student.countDocuments(filter),
-    Student.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+    Student.find(filter).sort({ updatedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
   ]);
   const missingSourceLeadIds = students.filter((s) => !s.source && s.leadId).map((s) => s.leadId);
-  const fallbackLeads = missingSourceLeadIds.length ? await Lead.find({ _id: { $in: missingSourceLeadIds } }).select("source").lean() : [];
+  const fallbackLeadFilter = await applyCareerCompassVisibility(req, { _id: { $in: missingSourceLeadIds } });
+  const fallbackLeads = missingSourceLeadIds.length ? await Lead.find(fallbackLeadFilter).select("source").lean() : [];
   const leadSourceMap = new Map(fallbackLeads.map((l) => [String(l._id), l.source || "Website"]));
   const internshipRows = await InternshipAssignment.find({ studentId: { $in: students.map((student) => student._id) } }).lean();
   const internshipByStudent = new Map(internshipRows.map((row) => [String(row.studentId), row]));
@@ -4315,8 +4446,8 @@ app.get("/api/admin/students/:id", requireAuth, async (req, res) => {
     const student = await Student.findById(req.params.id).lean();
     if (!student) return sendError(res, 404, "Student not found");
     if (!student.source && student.leadId) {
-      const lead = await Lead.findById(student.leadId).select("source").lean();
-      if (lead?.source) student.source = lead.source;
+      const lead = await Lead.findById(student.leadId).select("source isCareerCompass franchiseId centre").lean();
+      if (lead?.source && await canAccessRecord(req, lead)) student.source = lead.source;
     }
     student.source = student.source || "Website";
     res.json({ ok: true, data: student });
@@ -4377,10 +4508,13 @@ app.patch("/api/admin/students/:id/enrollment-status", requireAuth, async (req, 
   await student.save();
   if (student.leadId && nextStatus !== "Dropout") {
     const leadStage = nextStatus === "Completed" ? "Alumni" : "Enrolled";
-    await Lead.findByIdAndUpdate(student.leadId, {
-      $set: { stage: leadStage },
-      $push: { activities: { type: "stage", message: `Student status changed to ${nextStatus}; lead stage synced to ${leadStage}`, by: req.user.name || "Admin", at: new Date() } },
-    });
+    const linkedLead = await Lead.findById(student.leadId).select("isCareerCompass franchiseId centre").lean();
+    if (linkedLead && (!linkedLead.isCareerCompass || await canAccessRecord(req, linkedLead))) {
+      await Lead.findByIdAndUpdate(student.leadId, {
+        $set: { stage: leadStage },
+        $push: { activities: { type: "stage", message: `Student status changed to ${nextStatus}; lead stage synced to ${leadStage}`, by: req.user.name || "Admin", at: new Date() } },
+      });
+    }
   }
   res.json({ ok: true, data: await studentAdminWithInternshipResponse(student) });
 });
@@ -4513,8 +4647,8 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
     const nps = await npsEligibilityForStudent(existingStudent);
     const postClassroom = nps.items.find((item) => item.touchpoint === "post_classroom");
     const postInternship = nps.items.find((item) => item.touchpoint === "post_internship");
-    if (postClassroom?.eligible && !postClassroom.submitted) return sendError(res, 400, "Student must submit classroom completion NPS before Course Completed");
-    if (postInternship?.eligible && !postInternship.submitted) return sendError(res, 400, "Student must submit internship completion NPS before Course Completed");
+    if (postClassroom?.required) return sendError(res, 400, "Student must submit classroom completion NPS before Course Completed");
+    if (postInternship?.required) return sendError(res, 400, "Student must submit internship completion NPS before Course Completed");
   }
   if (Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "status") && nextNormalizedStatus === "Alumni" && currentNormalizedStatus !== "Alumni") {
     if (currentNormalizedStatus !== "Course Completed") return sendError(res, 400, "Mark Course Completed before moving the candidate to Alumni");
@@ -4568,7 +4702,10 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
     await Attendance.updateMany({ studentId: student._id }, { $set: { teacher: student.teacher || "" } });
   }
   if (Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "status") && student.leadId && ["Enrolled", "Alumni"].includes(student.status)) {
-    await Lead.findByIdAndUpdate(student.leadId, { $set: { stage: student.status }, $push: { activities: { type: "stage", message: `Student status synced to ${student.status}`, by: req.user.name, at: new Date() } } });
+    const linkedLead = await Lead.findById(student.leadId).select("isCareerCompass franchiseId centre").lean();
+    if (linkedLead && (!linkedLead.isCareerCompass || await canAccessRecord(req, linkedLead))) {
+      await Lead.findByIdAndUpdate(student.leadId, { $set: { stage: student.status }, $push: { activities: { type: "stage", message: `Student status synced to ${student.status}`, by: req.user.name, at: new Date() } } });
+    }
   }
   res.json({ ok: true, data: await studentAdminWithInternshipResponse(student) });
 });
@@ -4624,6 +4761,8 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   const durationUnit = String(req.body?.durationUnit || "months").trim();
   const expectedEndDate = attendanceDate(req.body?.expectedEndDate || "") || (startDate ? internshipExpectedEndDate(startDate, durationValue, durationUnit) : null);
   const status = String(req.body?.status || "Assigned").trim();
+  const waiveClassroomNps = [true, "true", "on", "1"].includes(req.body?.waiveClassroomNps);
+  const waiverReason = String(req.body?.classroomNpsWaiverReason || "").trim();
   if (!facilityName) return sendError(res, 400, "Hospital/facility name is required");
   if (supervisorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supervisorEmail)) return sendError(res, 400, "Enter a valid supervisor email");
   if (facilityLatitude !== undefined && (!Number.isFinite(facilityLatitude) || facilityLatitude < -90 || facilityLatitude > 90)) return sendError(res, 400, "Enter a valid hospital latitude");
@@ -4634,11 +4773,28 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   if (!["days", "weeks", "months"].includes(durationUnit)) return sendError(res, 400, "Choose a valid duration unit");
   if (!["Assigned", "Active", "Completed", "Terminated"].includes(status)) return sendError(res, 400, "Choose a valid internship status");
   if (expectedEndDate < startDate) return sendError(res, 400, "Expected end date cannot be before start date");
+  if (waiveClassroomNps && !student.classroomNpsWaiver?.active && waiverReason.length < 10) {
+    return sendError(res, 400, "Enter a waiver reason with at least 10 characters");
+  }
+  if (waiveClassroomNps && waiverReason.length > 500) return sendError(res, 400, "Waiver reason must be 500 characters or fewer");
   if (["Assigned", "Active"].includes(status)) {
     if (!isStudentStatusAtLeast(student.status, "Classroom Complete")) return sendError(res, 400, "Mark Classroom Complete before assigning internship");
     const nps = await npsEligibilityForStudent(student);
     const postClassroom = nps.items.find((item) => item.touchpoint === "post_classroom");
-    if (postClassroom?.eligible && !postClassroom.submitted) return sendError(res, 400, "Student must submit classroom completion NPS before internship starts");
+    if (postClassroom?.eligible && !postClassroom.submitted && !waiveClassroomNps) return sendError(res, 400, "Student must submit classroom completion NPS before internship starts");
+  }
+  if (Boolean(student.classroomNpsWaiver?.active) !== waiveClassroomNps) {
+    const waiverEntry = {
+      active: waiveClassroomNps,
+      reason: waiveClassroomNps ? waiverReason : "",
+      changedBy: req.user.name || req.user.email || "Admin",
+      changedByRole: req.user.role || "",
+      changedAt: new Date(),
+    };
+    await Student.updateOne({ _id: student._id }, {
+      $set: { classroomNpsWaiver: waiverEntry },
+      $push: { classroomNpsWaiverHistory: waiverEntry },
+    });
   }
   const internshipSet = {
     studentId: student._id,
@@ -4859,7 +5015,7 @@ app.post("/api/admin/students/:id/certificate", requireAuth, async (req, res) =>
   if (!["Course Completed", "Alumni", "Placed"].includes(student.status)) return sendError(res, 400, "Mark course as completed before issuing certificate");
   const nps = await npsEligibilityForStudent(student);
   const postInternship = nps.items.find((item) => item.touchpoint === "post_internship");
-  if (postInternship?.eligible && !postInternship.submitted) return sendError(res, 400, "Student must submit internship completion NPS before certificate generation");
+  if (postInternship?.required) return sendError(res, 400, "Student must submit internship completion NPS before certificate generation");
 
   if (!student.certificateNumber) {
     const certificateYear = new Date().getFullYear();
@@ -7092,6 +7248,154 @@ app.get("/api/student/study-notes/:id/download", requireStudentAuth, async (req,
   res.download(filePath, note.file.originalName || "study-note");
 });
 
+const careerCompassSubmissionAttempts = new Map();
+app.post("/api/public/career-compass", async (req, res) => {
+  const body = req.body || {};
+  if (body.website_url) return res.json({ ok: true });
+  if (!body.consent || body.consentVersion !== "career-compass-v4") return sendError(res, 400, "Please review and accept the current consent before continuing");
+  const profile = body.profile || {};
+  const fullName = String(profile.name || "").trim().slice(0, 100);
+  let digits = String(profile.mobile || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  const phoneKey = digits;
+  const college = String(profile.college || "").trim().slice(0, 200);
+  const degree = String(profile.degree || "").trim().slice(0, 40);
+  const subject = String(profile.subject || "").trim().slice(0, 120);
+  const district = String(profile.district || "").trim().slice(0, 100);
+  const reportId = String(body.reportId || "").trim().slice(0, 40);
+  const invalidTestNumbers = new Set(["9876543210", "1234567890", "0123456789", "9123456789", "6789012345", "7894561230"]);
+  if (fullName.length < 2 || !/^[6-9]\d{9}$/.test(phoneKey) || invalidTestNumbers.has(phoneKey) || !college || !["BA", "BCom", "BSc", "BBA", "BCA", "BTech", "Other"].includes(degree) || !district || !/^CC-\d{6}-[A-Z0-9]{4}$/i.test(reportId)) {
+    return sendError(res, 400, "Please provide valid student details");
+  }
+  if (mongoose.connection.readyState !== 1) return sendError(res, 503, "CRM is temporarily unavailable. Please try again.");
+
+  const now = Date.now();
+  const clientIp = String(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.ip || req.socket?.remoteAddress || "unknown").replace(/^::ffff:/, "").trim();
+  const prior = careerCompassSubmissionAttempts.get(clientIp) || [];
+  const recent = prior.filter((time) => now - time < 10 * 60 * 1000);
+  if (recent.length >= 60) return res.status(429).json({ ok: false, message: "Too many submissions. Please try again later." });
+  recent.push(now);
+  careerCompassSubmissionAttempts.set(clientIp, recent);
+  if (careerCompassSubmissionAttempts.size > 5000) {
+    for (const [ip, times] of careerCompassSubmissionAttempts) {
+      if (!times.length || now - times[times.length - 1] >= 10 * 60 * 1000) careerCompassSubmissionAttempts.delete(ip);
+    }
+  }
+
+  try {
+    const kochi = await Centre.findOne({ name: { $regex: /^kochi$/i }, active: true }).lean();
+    if (!kochi) return sendError(res, 503, "Kochi branch is not configured in CRM");
+    const resultToken = crypto.randomBytes(32).toString("base64url");
+    const profileData = {
+      fullName,
+      phone: `+91 ${phoneKey}`,
+      studentLocation: district,
+      city: district,
+      centre: kochi.name,
+      franchiseId: kochi._id,
+      source: "Career Compass",
+      "careerCompass.reportId": reportId,
+      "careerCompass.college": college,
+      "careerCompass.degree": degree,
+      "careerCompass.subject": subject,
+      "careerCompass.consentedAt": new Date(),
+      "careerCompass.consentVersion": "career-compass-v4",
+      "careerCompass.resultTokenHash": crypto.createHash("sha256").update(resultToken).digest("hex"),
+      "careerCompass.marketingUpdates": Boolean(profile.updates),
+      isCareerCompass: true,
+    };
+    let lead;
+    try {
+      lead = await Lead.findOneAndUpdate(
+        { "careerCompass.phoneKey": phoneKey, isCareerCompass: true },
+        {
+          $set: profileData,
+          $setOnInsert: {
+            "careerCompass.phoneKey": phoneKey,
+            course: "",
+            counsellor: "Unassigned",
+            leadFeedback: "New",
+            stage: "New Lead",
+            priority: "P2",
+            activities: [{ type: "website", message: "Career Compass enquiry submitted", by: "Career Compass", at: new Date() }],
+          },
+        },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+      ).select("_id").lean();
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      lead = await Lead.findOneAndUpdate(
+        { "careerCompass.phoneKey": phoneKey, isCareerCompass: true },
+        { $set: profileData },
+        { new: true, runValidators: true },
+      ).select("_id").lean();
+    }
+    if (!lead) return sendError(res, 500, "Could not save Career Compass enquiry");
+    return res.status(201).json({ ok: true, leadId: lead._id, resultToken });
+  } catch (error) {
+    console.error("Career Compass CRM submission failed:", error);
+    return sendError(res, 500, "Could not save Career Compass enquiry");
+  }
+});
+
+app.post("/api/public/career-compass/results", async (req, res) => {
+  const body = req.body || {};
+  const reportId = String(body.reportId || "").trim();
+  const token = String(body.resultToken || "");
+  if (!/^CC-\d{6}-[A-Z0-9]{4}$/i.test(reportId) || !/^[A-Za-z0-9_-]{43}$/.test(token)) return sendError(res, 400, "Invalid report reference");
+  if (mongoose.connection.readyState !== 1) return sendError(res, 503, "Report storage is temporarily unavailable");
+  const safeValue = (value, depth = 0) => {
+    if (depth > 3) return undefined;
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+    if (typeof value === "string") return value.slice(0, 1000);
+    if (Array.isArray(value)) return value.slice(0, 100).map((item) => safeValue(item, depth + 1)).filter((item) => item !== undefined);
+    if (value && typeof value === "object") {
+      const result = {};
+      for (const [key, item] of Object.entries(value).slice(0, 120)) {
+        if (!/^[a-zA-Z0-9_-]{1,80}$/.test(key)) continue;
+        const safe = safeValue(item, depth + 1);
+        if (safe !== undefined) result[key] = safe;
+      }
+      return result;
+    }
+    return undefined;
+  };
+  const answers = safeValue(body.answers);
+  const answerDetails = safeValue(body.answerDetails);
+  const scores = safeValue(body.scores);
+  if (!answers || typeof answers !== "object" || Array.isArray(answers) || !scores || typeof scores !== "object" || Array.isArray(scores)) return sendError(res, 400, "Invalid assessment results");
+  try {
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const lead = await Lead.findOne({ isCareerCompass: true, "careerCompass.reportId": reportId }).select("+careerCompass.resultTokenHash");
+    if (!lead?.careerCompass?.resultTokenHash) return sendError(res, 404, "Report not found");
+    const expected = Buffer.from(lead.careerCompass.resultTokenHash, "hex");
+    const supplied = Buffer.from(hash, "hex");
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return sendError(res, 403, "Report access could not be verified");
+    if (lead.careerCompass.consentVersion !== "career-compass-v4") return sendError(res, 403, "Current consent is required to save results");
+    if (lead.careerCompass.results?.completedAt) return res.json({ ok: true, alreadySaved: true });
+    const saved = await Lead.findOneAndUpdate(
+      {
+        _id: lead._id,
+        isCareerCompass: true,
+        "careerCompass.consentVersion": "career-compass-v4",
+        $or: [
+          { "careerCompass.results.completedAt": { $exists: false } },
+          { "careerCompass.results.completedAt": null },
+        ],
+      },
+      { $set: { "careerCompass.results": { completedAt: new Date(), answers, answerDetails: Array.isArray(answerDetails) ? answerDetails : [], scores } } },
+      { new: true, runValidators: true },
+    ).select("_id").lean();
+    if (!saved) return res.json({ ok: true, alreadySaved: true });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Career Compass result save failed:", error);
+    return sendError(res, 500, "Could not save assessment results");
+  }
+});
+
 app.post("/api/contact", async (req, res) => {
   const { fullName, phone, email, preferredProgram, message, city, website_url, honeypot } = req.body || {};
 
@@ -7140,6 +7444,7 @@ app.post("/api/contact", async (req, res) => {
         const recentSameIpLeads = await Lead.find({
           ipAddress: clientIp,
           createdAt: { $gte: oneHourAgo },
+          isCareerCompass: { $ne: true },
         }).sort({ createdAt: -1 }).lean();
 
         const ipCount = recentSameIpLeads.length;
@@ -7162,7 +7467,7 @@ app.post("/api/contact", async (req, res) => {
           // Retroactively flag earlier leads from this IP so counsellors are alerted
           try {
             await Lead.updateMany(
-              { ipAddress: clientIp, createdAt: { $gte: oneHourAgo }, isSuspectedConsultancy: false },
+              { ipAddress: clientIp, createdAt: { $gte: oneHourAgo }, isSuspectedConsultancy: false, isCareerCompass: { $ne: true } },
               {
                 $set: {
                   isSuspectedConsultancy: true,
@@ -7234,6 +7539,7 @@ app.post("/api/contact", async (req, res) => {
       try {
         const existingLead = await Lead.findOne({
           phone: { $regex: `${last10Digits}$` },
+          isCareerCompass: { $ne: true },
         }).sort({ createdAt: -1 });
 
         if (existingLead) {
@@ -7469,6 +7775,7 @@ app.post("/api/public/college-registration", async (req, res) => {
     // Check for duplicate / existing lead
     const existingLead = await Lead.findOne({
       phone: { $regex: `${last10Digits}$` },
+      isCareerCompass: { $ne: true },
     }).sort({ createdAt: -1 });
 
     if (existingLead) {
