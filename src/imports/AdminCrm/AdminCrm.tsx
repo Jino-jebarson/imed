@@ -2,6 +2,7 @@ import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import * as XLSX from "xlsx";
+import QRCode from "qrcode";
 import { Toaster, toast } from "sonner";
 import { Area, AreaChart, Cell, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Sector, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { FiUpload, FiRefreshCw, FiEye } from "react-icons/fi";
@@ -1316,8 +1317,10 @@ function receiptDocumentFileName(student: Student, selection: ReceiptSelection) 
 function receiptWhatsAppUrl(student: Student, selection: ReceiptSelection) {
   const phone = studentWhatsAppNumber(student.phone);
   const selectedPayment = selection.type === "payment" ? student.payments?.[selection.index] : undefined;
-  const paidBefore = selection.type === "payment" ? (student.payments || []).slice(0, selection.index).reduce((sum, item) => sum + Number(item.amount || 0), 0) : 0;
-  const balanceAfterPayment = Math.max(0, (student.totalFee || 0) - (student.discountAmount || 0) - paidBefore - Number(selectedPayment?.amount || 0));
+  const countsAsPaid = (item: PaymentRecord) => !["pending", "rejected"].includes(item.status || "approved");
+  const paidBefore = selection.type === "payment" ? (student.payments || []).slice(0, selection.index).filter(countsAsPaid).reduce((sum, item) => sum + Number(item.amount || 0), 0) : 0;
+  const selectedAmount = selectedPayment && countsAsPaid(selectedPayment) ? Number(selectedPayment.amount || 0) : 0;
+  const balanceAfterPayment = Math.max(0, (student.totalFee || 0) - (student.discountAmount || 0) - paidBefore - selectedAmount);
   const message = selectedPayment
     ? [
       `Hi ${student.fullName}, your payment receipt from iMED Academy is ready.`,
@@ -5536,7 +5539,7 @@ export default function AdminCrm() {
               />
             )}
             {panel === "receipts" && canManageFees && <ReceiptsPanel students={visibleStudents} meta={studentMeta} onPage={setStudentPage} onOpen={(student) => { setReceiptStudent(student); setReceiptSelection({ type: "invoice" }); }} />}
-            {panel === "cert" && canManageCertificates && <CertificatePanel students={students} meta={studentMeta} onPage={setStudentPage} onIssue={issueCertificate} onOpen={(student) => openProfile({ type: "student", data: student }, "cert")} />}
+            {panel === "cert" && canManageCertificates && <CertificatePanel students={students} meta={studentMeta} onPage={setStudentPage} onIssue={issueCertificate} onOpen={(student) => openProfile({ type: "student", data: student }, "cert")} token={token} />}
             {panel === "alumni" && <AlumniPanel students={visibleStudents} meta={studentMeta} canManage={canManageCertificates || isHeadAdmin || isFranchiseSuperAdmin || isOperationsAccount} onPage={setStudentPage} onPatch={patchStudent} onOpen={(student) => openProfile({ type: "student", data: student }, "alumni")} />}
             {panel === "settings" && canManageSettings && <SettingsPanel isHeadSuperAdmin={isHeadSuperAdmin} isCenterAdmin={isCenterAdmin} isHeadBranchAdmin={isHeadBranchAdmin} isFranchiseSuperAdmin={isFranchiseSuperAdmin} centres={centres} courses={courses} batches={visibleBatches} counsellors={counsellors} teachers={teachers} user={user} centreOptions={centreOptions} courseOptions={courseOptions} onAddStaff={addCounsellor} onUpdateStaff={updateCounsellor} onAddCentre={(event) => addCentreOrCourse(event, "centres")} onUpdateCentreBilling={updateCentreBilling} onAddCourse={(event) => addCentreOrCourse(event, "courses")} onUpdateCourse={updateCourse} onDeleteCourse={deleteCourse} onAddBatch={addBatch} onUpdateBatch={updateBatch} onDeleteBatch={deleteBatch} onUpdatePassword={updatePassword} />}
             {panel === "inventory" && canManageInventory && (
@@ -16335,8 +16338,10 @@ function TaxInvoice({ student, paymentMode, centres }: { student: Student; payme
 function PaymentReceipt({ student, payment, paymentIndex, centres }: { student: Student; payment: PaymentRecord; paymentIndex: number; centres: Centre[] }) {
   const billing = billingEntityForStudent(student, centres);
   const netFee = Math.max(0, (student.totalFee || 0) - (student.discountAmount || 0));
-  const paidBefore = student.payments?.slice(0, paymentIndex).reduce((sum, item) => sum + Number(item.amount || 0), 0) || 0;
-  const paidTillDate = student.payments?.slice(0, paymentIndex + 1).reduce((sum, item) => sum + Number(item.amount || 0), 0) || Number(payment.amount || 0);
+  const countsAsPaid = (item: PaymentRecord) => !["pending", "rejected"].includes(item.status || "approved");
+  const paymentHistory = student.payments || [];
+  const paidBefore = paymentHistory.slice(0, paymentIndex).filter(countsAsPaid).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const paidTillDate = paymentHistory.slice(0, paymentIndex + 1).filter(countsAsPaid).reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const balanceAfter = Math.max(0, netFee - paidTillDate);
   const paymentPurpose = normalizePaymentPurpose(payment.paymentPurpose, payment.mode);
   const isEmiPayment = paymentPurpose === "Fees Installment" && Boolean(payment.emiReference || payment.mode === "EMI");
@@ -16345,7 +16350,7 @@ function PaymentReceipt({ student, payment, paymentIndex, centres }: { student: 
   const placeOfSupply = student.centre === "Kochi" ? "Kerala, Code : 32" : student.centre === "Bangalore" ? "Karnataka, Code : 29" : "Delhi, Code : 07";
   return (
     <div className="tax-invoice payment-invoice">
-      <div className="tax-title">{isEmiPayment ? "EMI Payment Receipt" : "Payment Receipt"}</div>
+      <div className="tax-title">{payment.status === "rejected" ? "Rejected Payment Record" : isEmiPayment ? "EMI Payment Receipt" : "Payment Receipt"}</div>
       <div className="invoice-top-grid"><div className="invoice-seller"><strong>{billing.legalName}</strong><span>{billing.address}</span><span><b>GSTIN/UIN:</b> {billing.gstin}</span><span><b>State Name:</b> {billing.stateName}, Code : {billing.stateCode}</span><span><b>E-Mail:</b> {billing.email}{billing.phone ? ` | Phone: ${billing.phone}` : ""}</span><span><b>Received From</b></span><strong>{student.fullName}</strong><span>{student.centre || "Delhi"}</span><span><b>Phone:</b> {student.phone}</span><span><b>State Name:</b> {placeOfSupply}</span></div><div className="invoice-meta-grid"><div><span>Receipt No.</span><b>{paymentReceiptNumber(student, paymentIndex)}</b></div><div><span>Dated</span><b>{receiptDate}</b></div><div><span>Payment For</span><b>{paymentPurpose}</b></div><div><span>Mode/Terms of Payment</span><b>{payment.mode || "Cash"}</b></div>{payment.emiReference && <div><span>EMI Reference</span><b>{payment.emiReference}</b></div>}<div><span>Admission No.</span><b>{student.admissionNumber || "-"}</b></div><div><span>Recorded By</span><b>{payment.by || "-"}</b></div><div><span>Course</span><b>{courseShortCode(student.course)}</b></div><div><span>Centre</span><b>{student.centre || "-"}</b></div>{payment.loanProviderName && <div><span>Loan Provider</span><b>{payment.loanProviderName}</b></div>}<div><span>{paymentReferenceLabel(payment.mode)}</span><b>{payment.transactionId || "-"}</b></div><div><span>Installment No.</span><b>{String(paymentIndex + 1).padStart(2, "0")}</b></div><div><span>Balance Status</span><b>{balanceAfter <= 0 ? "Paid" : "Partial"}</b></div><div className="invoice-terms"><span>Terms of Receipt</span><b>Receipt issued against split payment collected for course fee.</b></div></div></div>
       <div className="invoice-buyer"><span>Student (Receipt to)</span><strong>{student.fullName}</strong><span>{courseName}</span><span><b>Phone:</b> {student.phone}</span><span><b>Admission No.:</b> {student.admissionNumber || "Admission pending"}</span></div>
       <table className="invoice-items payment-items"><thead><tr><th>Sl No</th><th>Particulars</th><th>Receipt Ref</th><th>Payment Mode</th><th>Amount</th></tr></thead><tbody><tr><td>1</td><td><b>{paymentPurpose} Received</b><small>{courseName}</small></td><td>{payment.emiReference || paymentReceiptNumber(student, paymentIndex)}</td><td>{payment.mode || "Cash"}</td><td>{formatInvoiceAmount(Number(payment.amount || 0))}</td></tr><tr><td></td><td className="tax-line">Total Course Fee</td><td></td><td></td><td>{formatInvoiceAmount(netFee)}</td></tr><tr><td></td><td className="tax-line">Paid Before This Receipt</td><td></td><td></td><td>{formatInvoiceAmount(paidBefore)}</td></tr><tr><td></td><td className="tax-line">Paid Till Date</td><td></td><td></td><td>{formatInvoiceAmount(paidTillDate)}</td></tr><tr className="invoice-total-row"><td colSpan={4}>Balance After This Payment</td><td>Rs. {formatInvoiceAmount(balanceAfter)}</td></tr></tbody></table>
@@ -16358,7 +16363,9 @@ function PaymentReceipt({ student, payment, paymentIndex, centres }: { student: 
   );
 }
 
-function CertificatePanel({ students, meta, onPage, onIssue }: { students: Student[]; meta: PaginationMeta | null; onPage: (page: number) => void; onIssue: (student: Student) => void; onOpen: (student: Student) => void }) {
+type ExternalCertificateRecord = { _id: string; verificationToken: string; certificateNumber: string; fullName: string; course: string; certificateIssuedAt?: string; status: "Issued" | "Revoked"; sourceFile?: string };
+
+function CertificatePanel({ students, meta, onPage, onIssue, token }: { students: Student[]; meta: PaginationMeta | null; onPage: (page: number) => void; onIssue: (student: Student) => void; onOpen: (student: Student) => void; token: string }) {
   const [query, setQuery] = useState("");
   const [previewStudent, setPreviewStudent] = useState<Student | null>(null);
   const filteredStudents = students.filter((student) => `${student.fullName} ${student.admissionNumber || ""} ${student.course || ""}`.toLowerCase().includes(query.toLowerCase()));
@@ -16395,8 +16402,89 @@ function CertificatePanel({ students, meta, onPage, onIssue }: { students: Stude
         <Pager meta={meta} label="students" onPage={onPage} />
       </div>
       <CertificateModal student={previewStudent} onClose={() => setPreviewStudent(null)} />
+      <ExternalCertificatePanel token={token} />
     </>
   );
+}
+
+function ExternalCertificatePanel({ token }: { token: string }) {
+  const [records, setRecords] = useState<ExternalCertificateRecord[]>([]);
+  const [qrUrls, setQrUrls] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const loadRecords = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/external-certificates`, { headers: { Authorization: `Bearer ${token}` } });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message || "Unable to load external certificates");
+      const rows = result.data as ExternalCertificateRecord[];
+      setRecords(rows);
+      const urls = await Promise.all(rows.map(async (record) => [record._id, await QRCode.toDataURL(`${certificateSiteBaseUrl()}#verify=${encodeURIComponent(record.verificationToken)}`, { width: 220, margin: 1 })] as const));
+      setQrUrls(Object.fromEntries(urls));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to load external certificates");
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { void loadRecords(); }, [token]);
+  const createRecord = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form).entries());
+    setSaving(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/external-certificates`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ...values, sourceFile: values.sourceFile || "Imported certificate PDF" }) });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message || "Unable to add certificate");
+      const qr = await QRCode.toDataURL(result.verifyUrl, { width: 220, margin: 1 });
+      setRecords((current) => [result.data, ...current]);
+      setQrUrls((current) => ({ ...current, [result.data._id]: qr }));
+      form.reset();
+      toast.success("Separate verification record created");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to add certificate");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const setStatus = async (record: ExternalCertificateRecord) => {
+    const status = record.status === "Issued" ? "Revoked" : "Issued";
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/external-certificates/${record._id}/status`, { method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.message || "Unable to update status");
+      setRecords((current) => current.map((item) => item._id === record._id ? result.data : item));
+      toast.success(status === "Issued" ? "Certificate verification restored" : "Certificate revoked");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to update status");
+    }
+  };
+  return (
+    <section className="card" style={{ marginTop: 22, padding: 20 }}>
+      <div className="card-head"><div><h3>Certificates outside the CRM</h3><p className="sub">Add verification records for existing PDF certificates without creating student records.</p></div></div>
+      <form className="field-grid" onSubmit={createRecord} style={{ padding: 18, gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))" }}>
+        <label className="field"><span>Certificate name *</span><input name="fullName" required /></label>
+        <label className="field"><span>Course *</span><input name="course" required /></label>
+        <label className="field"><span>Certificate number (optional)</span><input name="certificateNumber" /></label>
+        <label className="field"><span>Issue date</span><input name="certificateIssuedAt" type="date" /></label>
+        <label className="field"><span>PDF filename</span><input name="sourceFile" placeholder="BLS Certificate - Anjali.pdf" /></label>
+        <div className="field" style={{ justifyContent: "end" }}><button className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Create verification link"}</button></div>
+      </form>
+      {loading ? <p style={{ padding: 18 }}>Loading separate certificate records...</p> : records.length ? <div className="table-wrap"><table><thead><tr><th>Certificate</th><th>Course</th><th>Number</th><th>Status</th><th>QR / Link</th><th /></tr></thead><tbody>{records.map((record) => {
+        const verifyUrl = `${certificateSiteBaseUrl()}#verify=${encodeURIComponent(record.verificationToken)}`;
+        return <tr key={record._id}><td>{record.fullName}<div className="cell-sub">{record.sourceFile || "External certificate"}</div></td><td>{record.course}</td><td className="mono">{record.certificateNumber}</td><td><span className={`tag ${record.status === "Issued" ? "green" : "red"}`}>{record.status}</span></td><td><div style={{ display: "flex", alignItems: "center", gap: 10 }}>{qrUrls[record._id] && <><img src={qrUrls[record._id]} alt={`QR for ${record.fullName}`} width={64} height={64} /><a href={qrUrls[record._id]} download={`${record.certificateNumber}-verification-qr.png`}>Download QR</a></>}<a href={verifyUrl} target="_blank" rel="noreferrer">Open verification page</a></div></td><td><button className="btn btn-sm btn-ghost" onClick={() => void setStatus(record)}>{record.status === "Issued" ? "Revoke" : "Restore"}</button></td></tr>;
+      })}</tbody></table></div> : <div className="empty-state"><h4>No separate certificate records yet</h4><p>Add one entry for each PDF, then replace its dummy QR with the generated QR.</p></div>}
+    </section>
+  );
+}
+
+function certificateSiteBaseUrl() {
+  const configured = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined) || "";
+  if (configured) return configured.replace(/\/?$/, "/");
+  if (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)) return `${window.location.origin}${window.location.pathname}`.replace(/\/?$/, "/");
+  return "https://imedacademy.in/";
 }
 
 function CertificateModal({ student, onClose }: { student: Student | null; onClose: () => void }) {

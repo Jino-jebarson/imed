@@ -782,6 +782,19 @@ const Course = mongoose.model("Course", courseSchema);
 const Batch = mongoose.model("Batch", batchSchema);
 const Lead = mongoose.model("Lead", leadSchema);
 const Student = mongoose.model("Student", studentSchema);
+const externalCertificateSchema = new mongoose.Schema({
+  verificationToken: { type: String, required: true, unique: true, index: true },
+  certificateNumber: { type: String, required: true, unique: true, trim: true },
+  fullName: { type: String, required: true, trim: true },
+  course: { type: String, required: true, trim: true },
+  centre: { type: String, default: "" },
+  batch: { type: String, default: "" },
+  batchCommenceDate: { type: Date },
+  certificateIssuedAt: { type: Date },
+  sourceFile: { type: String, default: "" },
+  status: { type: String, enum: ["Issued", "Revoked"], default: "Issued" },
+}, { timestamps: true });
+const ExternalCertificate = mongoose.model("ExternalCertificate", externalCertificateSchema);
 const Attendance = mongoose.model("Attendance", attendanceSchema);
 const ClassSchedule = mongoose.model("ClassSchedule", classScheduleSchema);
 const ClassSession = mongoose.model("ClassSession", classSessionSchema);
@@ -2171,8 +2184,55 @@ app.get("/api/certificates/verify/:certificateNumber", async (req, res) => {
   const student = await Student.findOne({ certificateNumber, certificateStatus: "Issued" })
     .select("fullName course centre batch batchCommenceDate certificateNumber certificateIssuedAt certificateStatus")
     .lean();
-  if (!student) return sendError(res, 404, "Certificate not found");
-  res.json({ ok: true, data: student });
+  if (student) return res.json({ ok: true, data: student });
+  const external = await ExternalCertificate.findOne({ verificationToken: certificateNumber, status: "Issued" })
+    .select("fullName course centre batch batchCommenceDate certificateNumber certificateIssuedAt")
+    .lean();
+  if (!external) return sendError(res, 404, "Certificate not found or no longer valid");
+  res.json({ ok: true, data: external });
+});
+
+app.get("/api/admin/external-certificates", requireAuth, async (req, res) => {
+  if (!canManageCertificates(req.user)) return sendError(res, 403, "Certificate management is restricted to admin accounts");
+  const certificates = await ExternalCertificate.find().sort({ createdAt: -1 }).lean();
+  res.json({ ok: true, data: certificates });
+});
+
+app.post("/api/admin/external-certificates", requireAuth, async (req, res) => {
+  if (!canManageCertificates(req.user)) return sendError(res, 403, "Certificate management is restricted to admin accounts");
+  const fullName = String(req.body?.fullName || "").trim();
+  const course = String(req.body?.course || "").trim();
+  if (!fullName || !course) return sendError(res, 400, "Name and course are required");
+  const verificationToken = crypto.randomBytes(18).toString("base64url");
+  const year = new Date().getFullYear();
+  const certificateNumber = String(req.body?.certificateNumber || `IMED-EXT-${year}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`).trim();
+  const dateValue = (value) => value ? new Date(value) : undefined;
+  const certificate = await ExternalCertificate.create({
+    verificationToken,
+    certificateNumber,
+    fullName,
+    course,
+    centre: String(req.body?.centre || "").trim(),
+    batch: String(req.body?.batch || "").trim(),
+    batchCommenceDate: dateValue(req.body?.batchCommenceDate),
+    certificateIssuedAt: dateValue(req.body?.certificateIssuedAt) || new Date(),
+    sourceFile: String(req.body?.sourceFile || "").trim(),
+  });
+  res.status(201).json({
+    ok: true,
+    data: certificate,
+    verifyUrl: `${String(process.env.APP_BASE_URL || "https://imedacademy.in").replace(/\/$/, "")}/#verify=${encodeURIComponent(verificationToken)}`,
+  });
+});
+
+app.patch("/api/admin/external-certificates/:id/status", requireAuth, async (req, res) => {
+  if (!canManageCertificates(req.user)) return sendError(res, 403, "Certificate management is restricted to admin accounts");
+  if (!mongoose.isValidObjectId(req.params.id)) return sendError(res, 400, "Invalid certificate record");
+  const status = req.body?.status === "Revoked" ? "Revoked" : req.body?.status === "Issued" ? "Issued" : "";
+  if (!status) return sendError(res, 400, "Status must be Issued or Revoked");
+  const certificate = await ExternalCertificate.findByIdAndUpdate(req.params.id, { status }, { new: true }).lean();
+  if (!certificate) return sendError(res, 404, "Certificate record not found");
+  res.json({ ok: true, data: certificate });
 });
 
 app.get("/api/centres", async (_req, res) => {
@@ -5879,6 +5939,18 @@ app.post("/api/admin/finance/payment-approvals/:studentId/:paymentId/review", re
     payment.reviewedBy = req.user.name || "Admin";
     payment.reviewedByRole = req.user.role || "admin";
     payment.reviewedAt = new Date();
+
+    // Normally pending payments have not been added to paidAmount. Correct older records
+    // only when the stored total is large enough to show this amount was counted already.
+    const approvedRecordedTotal = (student.payments || []).reduce((sum, item) => {
+      if (item === payment || item.status === "pending" || item.status === "rejected") return sum;
+      return sum + Number(item.amount || 0);
+    }, 0);
+    const storedPaidTotal = Number(student.paidAmount || 0);
+    const rejectedAmount = Number(payment.amount || 0);
+    if (storedPaidTotal >= approvedRecordedTotal + rejectedAmount) {
+      student.paidAmount = Math.max(approvedRecordedTotal, storedPaidTotal - rejectedAmount);
+    }
 
     student.activities = student.activities || [];
     student.activities.push({
