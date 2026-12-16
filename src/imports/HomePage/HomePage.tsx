@@ -4921,9 +4921,9 @@ function Frame136() {
 
 function Container35() {
   return (
-    <div className="h-[65px] overflow-clip relative rounded-[12px] shrink-0 w-[177px] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_16px_30px_rgba(31,52,113,0.28)] hover:brightness-110 cursor-pointer" style={{ backgroundImage: "linear-gradient(112.27deg, rgb(53, 80, 159) 6.5327%, rgb(26, 56, 144) 53.048%, rgb(59, 99, 215) 99.563%)" }} data-name="Container">
+    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Imed Academy, Indra Enclave, A/4, Johripur Rd, near by Satyam Cinema Gali, Indra Enclave, Johripur, Delhi, Ghaziabad, Uttar Pradesh 201102")}`} target="_blank" rel="noopener noreferrer" aria-label="Open iMED Academy Delhi NCR in Google Maps" className="block h-[65px] overflow-clip relative rounded-[12px] shrink-0 w-[177px] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_16px_30px_rgba(31,52,113,0.28)] hover:brightness-110 cursor-pointer" style={{ backgroundImage: "linear-gradient(112.27deg, rgb(53, 80, 159) 6.5327%, rgb(26, 56, 144) 53.048%, rgb(59, 99, 215) 99.563%)" }} data-name="Container">
       <Frame136 />
-    </div>
+    </a>
   );
 }
 
@@ -4997,9 +4997,9 @@ function Frame140() {
 
 function Container37() {
   return (
-    <div className="h-[65px] overflow-clip relative rounded-[12px] shrink-0 w-[177px] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_16px_30px_rgba(31,52,113,0.28)] hover:brightness-110 cursor-pointer" style={{ backgroundImage: "linear-gradient(112.27deg, rgb(53, 80, 159) 6.5327%, rgb(26, 56, 144) 53.048%, rgb(59, 99, 215) 99.563%)" }} data-name="Container">
+    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Imed Academy - Kochi, 2nd floor, Kaloor - Kadavanthara Rd, near to federal bank, Kaloor, Kochi, Ernakulam, Keralam 682017")}`} target="_blank" rel="noopener noreferrer" aria-label="Open iMED Academy Kochi in Google Maps" className="block h-[65px] overflow-clip relative rounded-[12px] shrink-0 w-[177px] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0px_16px_30px_rgba(31,52,113,0.28)] hover:brightness-110 cursor-pointer" style={{ backgroundImage: "linear-gradient(112.27deg, rgb(53, 80, 159) 6.5327%, rgb(26, 56, 144) 53.048%, rgb(59, 99, 215) 99.563%)" }} data-name="Container">
       <Frame140 />
-    </div>
+    </a>
   );
 }
 
@@ -5007,8 +5007,8 @@ function Frame135() {
   return (
     <div className="content-stretch flex gap-[15px] items-center relative shrink-0 w-full">
       <Container35 />
-      <Container36 />
       <Container37 />
+      <Container36 />
     </div>
   );
 }

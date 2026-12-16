@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import svgPaths from "./svg-qzzy1sfq1j";
+import imedLogoTMTag from "../../HomePage/imedLogoTMTag.svg";
 import imgImage1975 from "./cab34bbcbf107195d328d5f3322734c6615f173e.png";
 import imgImage1990 from "./1f9be079c7bf56c0ff804834309d1f64784e4a98.png";
 import imgImage1992 from "./c3b18546b8f79804d91b09effd4512303e6a5bdc.png";
 import imgImage1977 from "./30ee48ea0713c7533734842f508e56b50e1e0067.png";
 import imgImage1978 from "./5a69650ff6cc11f010cd4c49963a1b49884dc071.png";
 import imgImage1980 from "./9bdc4a3c321ef9b204bc3f8412728746d86ae8e7.png";
-import imgImage1712 from "./36b610493eb683f0e81e17848fd143c365f117fd.png";
-import imgNewDesignPage00015 from "./eb9ef058d3c84178b6fb2667a695787b5ee40e99.png";
-import imgNewDesignPage00016 from "./0c2b06c250351004de488d293cdf13295055fc10.png";
 import imgImage1981 from "./946f7bf3d5386dc1f21f0a92e1904a499d9d2ba7.png";
 import imgImage1983 from "./ed42ea716829c0b28fb90b85b67ac86ab96be428.png";
 import imgImage1985 from "./29f2d6db1d6688d1dfff636fa7cdaff25ea266ec.png";
@@ -65,36 +63,10 @@ function Group260() {
   );
 }
 
-function Group259() {
-  return (
-    <div className="grid-cols-[max-content] grid-rows-[max-content] inline-grid leading-[0] place-items-start relative shrink-0">
-      <div className="col-1 h-[253.786px] ml-0 mt-0 relative row-1 w-[200.358px]" data-name="image 1712">
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <img alt="" className="absolute inset-0 h-full w-full max-w-none object-contain" src={imgImage1712} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Frame() {
-  return (
-    <div className="content-stretch flex flex-col items-start relative shrink-0 w-[399.778px]">
-      <div className="h-[134.148px] relative shrink-0 w-[399.778px]" data-name="New design_page-0001 5">
-        <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgNewDesignPage00015} />
-      </div>
-      <div className="h-[98.852px] relative shrink-0 w-[399.778px]" data-name="New design_page-0001 6">
-        <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none size-full" src={imgNewDesignPage00016} />
-      </div>
-    </div>
-  );
-}
-
 function Frame1() {
   return (
-    <div className="-translate-x-1/2 absolute content-stretch flex gap-[22.026px] items-center left-[calc(50%+0.08px)] top-[194px]">
-      <Group259 />
-      <Frame />
+    <div className="-translate-x-1/2 absolute left-[calc(50%+0.08px)] top-[194px] h-[253.786px] w-[622px]">
+      <img src={imedLogoTMTag} alt="iMED Academy™" className="absolute inset-0 h-full w-full object-contain" />
     </div>
   );
 }
@@ -3118,8 +3090,8 @@ export default function IMedCertificate({
   const nameLength = studentName.trim().length;
   const studentNameSize = nameLength > 26 ? 158 : nameLength > 22 ? 180 : nameLength > 18 ? 205 : nameLength > 14 ? 230 : 260;
   const studentNameLineHeight = Math.round(studentNameSize * 0.72);
-  const studentNameTop = studentNameSize >= 260 ? 1128 : studentNameSize >= 230 ? 1148 : 1160;
-  const nameUnderlineTop = studentNameTop + studentNameLineHeight + 82;
+  const studentNameTop = (studentNameSize >= 260 ? 1128 : studentNameSize >= 230 ? 1148 : 1160) + 36;
+  const nameUnderlineTop = studentNameTop + studentNameLineHeight - 20;
   const completedTextTop = nameUnderlineTop + 74;
   const courseNameTop = completedTextTop + 84;
   const descriptionTop = courseNameTop + 108;

@@ -433,6 +433,20 @@ const studentSchema = new mongoose.Schema({
     changedByRole: { type: String, default: "" },
     changedAt: { type: Date, default: Date.now },
   }],
+  internshipNpsWaiver: {
+    active: { type: Boolean, default: false },
+    reason: { type: String, default: "", trim: true },
+    changedBy: { type: String, default: "" },
+    changedByRole: { type: String, default: "" },
+    changedAt: { type: Date },
+  },
+  internshipNpsWaiverHistory: [{
+    active: { type: Boolean, required: true },
+    reason: { type: String, default: "", trim: true },
+    changedBy: { type: String, default: "" },
+    changedByRole: { type: String, default: "" },
+    changedAt: { type: Date, default: Date.now },
+  }],
   admissionPaymentMode: { type: String, enum: [...admissionPaymentModeValues, ""], default: "" },
   admissionUpfrontAmount: { type: Number, default: 0 },
   admissionFinalizedAt: { type: Date },
@@ -1723,14 +1737,17 @@ function buildNpsEligibility({ student = {}, topics = [], internship = null, res
       reason = eligible ? "Internship is marked complete" : "Available after internship completion";
     }
     const response = responseMap.get(touchpoint);
-    const waived = touchpoint === "post_classroom" && Boolean(student.classroomNpsWaiver?.active);
+    const waiver = touchpoint === "post_classroom"
+      ? student.classroomNpsWaiver
+      : touchpoint === "post_internship" ? student.internshipNpsWaiver : null;
+    const waived = Boolean(waiver?.active);
     return {
       touchpoint,
       label: npsTouchpointLabels[touchpoint],
       eligible,
       submitted: Boolean(response),
       waived,
-      waiverReason: waived ? student.classroomNpsWaiver.reason || "Waived by admin" : "",
+      waiverReason: waived ? waiver.reason || "Waived by admin" : "",
       required: eligible && !response && !waived,
       reason: waived ? "This feedback requirement was waived by an admin" : reason,
       availableSince: eligible ? (touchpoint === "post_internship" ? internship?.actualEndDate || internship?.updatedAt : new Date()) : null,
@@ -3624,6 +3641,64 @@ app.get("/api/admin/students", requireAuth, async (req, res) => {
   });
 });
 
+app.get("/api/admin/internship/students", requireAuth, async (req, res) => {
+  const status = ["Assigned", "Active", "Completed", "Terminated"].includes(String(req.query.status || "")) ? String(req.query.status) : "";
+  const assignmentFilter = status ? { status } : {};
+  const [allAssignedStudentIds, assignedStudentIds] = await Promise.all([
+    InternshipAssignment.distinct("studentId"),
+    InternshipAssignment.distinct("studentId", assignmentFilter),
+  ]);
+  const scopeFilter = await scopedDataFilter(req, req.query);
+  const accessClauses = [scopeFilter];
+  if (isCounsellorAccount(req.user)) accessClauses.push({ counsellor: req.user.name });
+  if (isTeacherAccount(req.user)) {
+    const teacherScope = await teacherAcademicBatchScope(req.user);
+    accessClauses.push({ $or: [{ teacher: req.user.name }, { batch: { $in: teacherScope.batchNames } }] });
+  }
+
+  const baseClauses = [...accessClauses, { _id: { $in: assignedStudentIds } }];
+  const totalScopeFilter = { $and: [...accessClauses, { _id: { $in: allAssignedStudentIds } }] };
+  const baseStudentFilter = { $and: baseClauses };
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  let studentFilter = baseStudentFilter;
+  if (q) {
+    const search = new RegExp(escapeRegex(q), "i");
+    const matchingHospitalIds = await InternshipAssignment.distinct("studentId", {
+      ...assignmentFilter,
+      $or: ["facilityName", "facilityLocation", "supervisorName", "departmentRotation"].map((field) => ({ [field]: search })),
+    });
+    studentFilter = {
+      $and: [
+        ...baseClauses,
+        { $or: [
+          { fullName: search },
+          { admissionNumber: search },
+          { phone: search },
+          { email: search },
+          { batch: search },
+          { course: search },
+          { _id: { $in: matchingHospitalIds } },
+        ] },
+      ],
+    };
+  }
+
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  const [total, totalAssigned, students] = await Promise.all([
+    Student.countDocuments(studentFilter),
+    Student.countDocuments(totalScopeFilter),
+    Student.find(studentFilter).sort({ updatedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+  ]);
+  const assignments = students.length ? await InternshipAssignment.find({ studentId: { $in: students.map((student) => student._id) } }).lean() : [];
+  const assignmentByStudent = new Map(assignments.map((assignment) => [String(assignment.studentId), assignment]));
+  res.json({
+    ok: true,
+    data: students.map((student) => ({ ...student, internshipAssignment: assignmentByStudent.get(String(student._id)) || null })),
+    meta: paginationMeta(total, page, limit),
+    summary: { totalAssigned },
+  });
+});
+
 app.get("/api/admin/students/:id/internship-logs/:logId/:photoType", requireAuth, async (req, res) => {
   if (!["login", "logout"].includes(req.params.photoType)) return sendError(res, 400, "Invalid internship photo request");
   const student = await Student.findById(req.params.id).select("franchiseId centre teacher batch").lean();
@@ -4544,6 +4619,16 @@ app.patch("/api/admin/students/:id/enrollment-status", requireAuth, async (req, 
   }
 
   const previousStatus = student.studentStatus || (["Dropped", "Dropout"].includes(student.status) ? "Dropout" : ["Course Completed", "Alumni", "Placed"].includes(student.status) ? "Completed" : "Active");
+  if (nextStatus === "Completed" && previousStatus !== "Completed") {
+    if (!isStudentStatusAtLeast(student.status, "Classroom Complete")) {
+      return sendError(res, 400, "Mark Classroom Complete before Course Completed");
+    }
+    const nps = await npsEligibilityForStudent(student);
+    const postClassroom = nps.items.find((item) => item.touchpoint === "post_classroom");
+    const postInternship = nps.items.find((item) => item.touchpoint === "post_internship");
+    if (postClassroom?.required) return sendError(res, 400, "Student must submit classroom completion NPS before Course Completed");
+    if (postInternship?.required) return sendError(res, 400, "Student must submit internship completion NPS before Course Completed");
+  }
   if (nextStatus !== previousStatus || nextStatus === "Dropout") {
     student.studentStatusHistory.push({
       from: previousStatus,
@@ -4823,6 +4908,9 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   const status = String(req.body?.status || "Assigned").trim();
   const waiveClassroomNps = [true, "true", "on", "1"].includes(req.body?.waiveClassroomNps);
   const waiverReason = String(req.body?.classroomNpsWaiverReason || "").trim();
+  const waiveInternshipNps = [true, "true", "on", "1"].includes(req.body?.waiveInternshipNps);
+  const hasInternshipWaiverUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "waiveInternshipNps");
+  const internshipWaiverReason = String(req.body?.internshipNpsWaiverReason || "").trim();
   if (!facilityName) return sendError(res, 400, "Hospital/facility name is required");
   if (supervisorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supervisorEmail)) return sendError(res, 400, "Enter a valid supervisor email");
   if (facilityLatitude !== undefined && (!Number.isFinite(facilityLatitude) || facilityLatitude < -90 || facilityLatitude > 90)) return sendError(res, 400, "Enter a valid hospital latitude");
@@ -4837,6 +4925,10 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
     return sendError(res, 400, "Enter a waiver reason with at least 10 characters");
   }
   if (waiveClassroomNps && waiverReason.length > 500) return sendError(res, 400, "Waiver reason must be 500 characters or fewer");
+  if (waiveInternshipNps && !student.internshipNpsWaiver?.active && internshipWaiverReason.length < 10) {
+    return sendError(res, 400, "Enter an internship feedback waiver reason with at least 10 characters");
+  }
+  if (waiveInternshipNps && internshipWaiverReason.length > 500) return sendError(res, 400, "Internship feedback waiver reason must be 500 characters or fewer");
   if (["Assigned", "Active"].includes(status)) {
     if (!isStudentStatusAtLeast(student.status, "Classroom Complete")) return sendError(res, 400, "Mark Classroom Complete before assigning internship");
     const nps = await npsEligibilityForStudent(student);
@@ -4855,6 +4947,21 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
       $set: { classroomNpsWaiver: waiverEntry },
       $push: { classroomNpsWaiverHistory: waiverEntry },
     });
+  }
+  if (hasInternshipWaiverUpdate && Boolean(student.internshipNpsWaiver?.active) !== waiveInternshipNps) {
+    const waiverEntry = {
+      active: waiveInternshipNps,
+      reason: waiveInternshipNps ? internshipWaiverReason : "",
+      changedBy: req.user.name || req.user.email || "Admin",
+      changedByRole: req.user.role || "",
+      changedAt: new Date(),
+    };
+    await Student.updateOne({ _id: student._id }, {
+      $set: { internshipNpsWaiver: waiverEntry },
+      $push: { internshipNpsWaiverHistory: waiverEntry },
+    });
+    student.internshipNpsWaiver = waiverEntry;
+    student.internshipNpsWaiverHistory = [...(student.internshipNpsWaiverHistory || []), waiverEntry];
   }
   const internshipSet = {
     studentId: student._id,
