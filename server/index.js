@@ -5271,7 +5271,7 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
   if (course && course !== "all") baseFilter.course = course;
 
   const students = await Student.find(baseFilter)
-    .select("fullName phone admissionNumber centre course status studentStatus totalFee paidAmount discountAmount admissionPaymentMode admissionFinalizedAt admissionFinalizedBy payments createdAt")
+    .select("fullName phone admissionNumber centre course status studentStatus totalFee paidAmount discountAmount emiEnabled emiAmount nextEmiDate admissionPaymentMode admissionFinalizedAt admissionFinalizedBy payments createdAt")
     .lean();
 
   let todayTotal = 0;
@@ -5280,6 +5280,8 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
   let yesterdayCount = 0;
   let thisMonthTotal = 0;
   let thisMonthCount = 0;
+  let thisMonthDueTotal = 0;
+  let thisMonthDueCount = 0;
   let lastMonthTotal = 0;
   let lastMonthCount = 0;
   let allTimeTotal = 0;
@@ -5308,6 +5310,31 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
     const studentCourse = student.course || "Other";
     const payments = Array.isArray(student.payments) ? student.payments : [];
     let recordedSum = 0;
+
+    const nextEmiDate = student.nextEmiDate ? new Date(student.nextEmiDate) : null;
+    const netFee = Math.max(0, Number(student.totalFee || 0) - Number(student.discountAmount || 0));
+    const totalDue = Math.max(0, netFee - Number(student.paidAmount || 0));
+    const isCollectible = student.studentStatus !== "Dropout" && !["Dropout", "Dropped"].includes(student.status);
+    if (
+      isCollectible && student.emiEnabled && Number(student.emiAmount || 0) > 0 && totalDue > 0 &&
+      nextEmiDate && !Number.isNaN(nextEmiDate.getTime()) &&
+      nextEmiDate.getFullYear() === now.getFullYear() && nextEmiDate.getMonth() === now.getMonth()
+    ) {
+      const baseEmi = Number(student.emiAmount || 0);
+      const installmentPayments = payments.filter((payment) => {
+        if (payment.status === "pending" || payment.status === "rejected") return false;
+        return payment.paymentPurpose === "Fees Installment" || payment.paymentPurpose === "EMI Installment" || payment.mode === "EMI";
+      });
+      const installmentPaid = installmentPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      const expectedSoFar = installmentPayments.length * baseEmi;
+      const shortfall = Math.max(0, expectedSoFar - installmentPaid);
+      const advanceCredit = Math.max(0, installmentPaid - expectedSoFar);
+      const amountDue = Math.min(totalDue, Math.max(0, baseEmi + shortfall - advanceCredit));
+      if (amountDue > 0) {
+        thisMonthDueTotal += amountDue;
+        thisMonthDueCount += 1;
+      }
+    }
 
     const processPayment = (p) => {
       if (p.status === "pending" || p.status === "rejected") return;
@@ -5435,6 +5462,7 @@ app.get("/api/admin/finance/collection-stats", requireAuth, async (req, res) => 
       today: { total: todayTotal, count: todayCount },
       yesterday: { total: yesterdayTotal, count: yesterdayCount },
       thisMonth: { total: thisMonthTotal, count: thisMonthCount },
+      thisMonthDue: { total: thisMonthDueTotal, count: thisMonthDueCount },
       lastMonth: { total: lastMonthTotal, count: lastMonthCount },
       momGrowth,
       allTime: { total: allTimeTotal, count: allTimeCount },

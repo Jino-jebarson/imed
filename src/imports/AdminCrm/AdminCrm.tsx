@@ -518,6 +518,7 @@ type FeeCollectionStats = {
   today: FeePeriodStat;
   yesterday: FeePeriodStat;
   thisMonth: FeePeriodStat;
+  thisMonthDue: FeePeriodStat;
   lastMonth: FeePeriodStat;
   momGrowth: number;
   allTime: FeePeriodStat;
@@ -11189,8 +11190,8 @@ function FinancePanel({
   return (
     <>
       {/* Top Sub-Navigation Bar */}
-      <div className="filter-bar" style={{ marginBottom: 14, justifyContent: "space-between" }}>
-        <div className="pill-tabs">
+      <div className="filter-bar finance-subnav" style={{ marginBottom: 14, justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div className="pill-tabs" style={{ flex: "0 1 auto", minWidth: 0 }}>
           {showAnalytics && (
             <button
               type="button"
@@ -11263,10 +11264,11 @@ function FinancePanel({
 
         {/* Quick Actions */}
         {showAnalytics && subTab === "analytics" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="finance-subnav-actions" style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 0 }}>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
+              style={{ height: 34, padding: "0 12px", borderRadius: 9 }}
               onClick={onRefreshStats}
               disabled={feeStatsLoading}
               title="Refresh Collection Analytics"
@@ -11277,6 +11279,7 @@ function FinancePanel({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              style={{ height: 34, padding: "0 13px", borderRadius: 9 }}
               onClick={exportFeeReport}
               disabled={!feeStats?.recentPayments?.length}
             >
@@ -11290,7 +11293,7 @@ function FinancePanel({
       {showAnalytics && subTab === "analytics" && (
         <>
           {/* Global Filter Toolbar */}
-          <div className="filter-bar" style={{ marginBottom: 16 }}>
+          <div className="filter-bar finance-filter-toolbar" style={{ marginBottom: 16 }}>
             <div className="date-filter">
               {timeframeOptions.map((tf) => {
                 const isActive = feeTimeframe === tf.key;
@@ -11349,48 +11352,68 @@ function FinancePanel({
           </div>
 
           {/* KPI Metrics Cards Grid */}
-          <div className="grid-metrics finance-metrics" style={{ marginBottom: 18 }}>
+          <style>{`
+            .finance-subnav .pill-tab{padding:6px 11px;font-size:11.5px;gap:6px}
+            .finance-filter-toolbar{gap:8px;align-items:center}
+            .finance-filter-toolbar .fbtn{height:36px;border-radius:9px;padding:0 12px;font-size:12px;font-weight:600}
+            .finance-kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:18px}
+            .finance-kpi-grid .metric-card{display:flex;flex-direction:column;min-height:126px;padding:15px 16px;border-radius:14px;border:1px solid #e3e9f3;background:linear-gradient(145deg,#fff 0%,#fff 68%,#f8faff 100%);box-shadow:0 2px 5px rgba(22,38,75,.035),0 7px 16px rgba(22,38,75,.035);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+            .finance-kpi-grid .metric-card.clickable:hover{transform:translateY(-2px);border-color:#c7d4ff;box-shadow:0 8px 20px rgba(22,38,75,.07)}
+            .finance-kpi-grid .metric-card.is-active{border-color:var(--indigo-500);background:linear-gradient(145deg,#fff 0%,#f4f7ff 100%);box-shadow:0 0 0 1px rgba(79,107,255,.16),0 8px 18px rgba(79,107,255,.12)}
+            .finance-kpi-grid .m-label{min-height:20px;align-items:center;gap:6px;white-space:nowrap;line-height:18px;font-size:11.5px;font-weight:700;color:#4a5670}
+            .finance-kpi-grid .m-label .m-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            .finance-kpi-grid .m-label .m-dot{flex:0 0 8px;width:8px;height:8px;border-radius:3px}
+            .finance-kpi-grid .m-value{margin-top:10px;line-height:1.1;white-space:nowrap;font-size:clamp(20px,1.65vw,24px);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#0c1c3b}
+            .finance-kpi-grid .m-delta{margin-top:auto;padding-top:10px;line-height:1.35;font-size:11px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:#64748b}
+            .finance-kpi-grid .m-delta.up{color:var(--green-700)}
+            .finance-grid{align-items:stretch}
+            .finance-grid > .card{display:flex;flex-direction:column;border-radius:14px}
+            .finance-grid > .card > .card-head{min-height:68px;padding:14px 18px}
+            .finance-grid > .card > .card-body{flex:1}
+            @media(max-width:1200px){.finance-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+            @media(max-width:760px){.finance-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+            @media(max-width:480px){.finance-kpi-grid{grid-template-columns:1fr}}
+          `}</style>
+          <div className="grid-metrics finance-metrics finance-kpi-grid">
             {/* Card 1: Today's Collection */}
             <div
-              className="metric-card clickable"
+              className={`metric-card clickable ${feeTimeframe === "today" ? "is-active" : ""}`}
               onClick={() => setFeeTimeframe("today")}
-              style={feeTimeframe === "today" ? { borderColor: "var(--indigo-500)", boxShadow: "0 4px 12px rgba(79,107,255,.18)" } : undefined}
               title="Filter by Today"
             >
               <div className="m-label">
                 <span className="m-dot" style={{ background: "var(--green-500)" }} />
-                Today's Collection
-                {feeTimeframe === "today" && <span className="badge badge-green" style={{ fontSize: 9, padding: "0 5px", marginLeft: "auto" }}>Active</span>}
+                <span className="m-title">Today's Collection</span>
+                {feeTimeframe === "today" && <span className="badge badge-green" style={{ fontSize: 9.5, padding: "1px 6px", flexShrink: 0 }}>Active</span>}
               </div>
               <div className="m-value">
                 {formatCurrency(feeStats?.today.total || 0)}
               </div>
               <div className="m-delta up">
-                {feeStats?.today.count || 0} {(feeStats?.today.count || 0) === 1 ? "receipt" : "receipts"} recorded today
+                <span>{feeStats?.today.count || 0} {(feeStats?.today.count || 0) === 1 ? "receipt" : "receipts"} recorded today</span>
               </div>
             </div>
 
-            {/* Card 2: This Month (M-T-D) */}
+            {/* Card 2: This Month (MTD) */}
             <div
-              className="metric-card clickable"
+              className={`metric-card clickable ${feeTimeframe === "this_month" ? "is-active" : ""}`}
               onClick={() => setFeeTimeframe("this_month")}
-              style={feeTimeframe === "this_month" ? { borderColor: "var(--indigo-500)", boxShadow: "0 4px 12px rgba(79,107,255,.18)" } : undefined}
               title="Filter by This Month"
             >
               <div className="m-label">
                 <span className="m-dot" style={{ background: "var(--indigo-500)" }} />
-                This Month (M-T-D)
-                {feeTimeframe === "this_month" && <span className="badge badge-blue" style={{ fontSize: 9, padding: "0 5px", marginLeft: "auto" }}>Active</span>}
+                <span className="m-title">This Month (MTD)</span>
+                {feeTimeframe === "this_month" && <span className="badge badge-blue" style={{ fontSize: 9.5, padding: "1px 6px", flexShrink: 0 }}>Active</span>}
               </div>
               <div className="m-value">
                 {formatCurrency(feeStats?.thisMonth.total || 0)}
               </div>
-              <div className="m-delta" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span>{feeStats?.thisMonth.count || 0} collections</span>
+              <div className="m-delta">
+                <span style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{feeStats?.thisMonth.count || 0} collections</span>
                 {feeStats && (
                   <span
                     className={`badge ${feeStats.momGrowth >= 0 ? "badge-green" : "badge-red"}`}
-                    style={{ fontSize: 10, padding: "0 5px" }}
+                    style={{ fontSize: 10, padding: "1px 6px", flexShrink: 0 }}
                     title="Growth compared to last month"
                   >
                     {feeStats.momGrowth >= 0 ? `+${feeStats.momGrowth}%` : `${feeStats.momGrowth}%`} vs last mo
@@ -11399,43 +11422,55 @@ function FinancePanel({
               </div>
             </div>
 
+            {/* Scheduled EMI dues for the current calendar month */}
+            <div className="metric-card" title="Scheduled EMI amounts due this month">
+              <div className="m-label">
+                <span className="m-dot" style={{ background: "var(--amber-500)" }} />
+                <span className="m-title">This Month Due</span>
+              </div>
+              <div className="m-value">
+                {formatCurrency(feeStats?.thisMonthDue.total || 0)}
+              </div>
+              <div className="m-delta">
+                <span>{feeStats?.thisMonthDue.count || 0} EMI {feeStats?.thisMonthDue.count === 1 ? "installment" : "installments"} due this mo</span>
+              </div>
+            </div>
+
             {/* Card 3: Last Month */}
             <div
-              className="metric-card clickable"
+              className={`metric-card clickable ${feeTimeframe === "last_month" ? "is-active" : ""}`}
               onClick={() => setFeeTimeframe("last_month")}
-              style={feeTimeframe === "last_month" ? { borderColor: "var(--indigo-500)", boxShadow: "0 4px 12px rgba(79,107,255,.18)" } : undefined}
               title="Filter by Last Month"
             >
               <div className="m-label">
                 <span className="m-dot" style={{ background: "var(--purple-500)" }} />
-                Last Month
-                {feeTimeframe === "last_month" && <span className="badge badge-purple" style={{ fontSize: 9, padding: "0 5px", marginLeft: "auto" }}>Active</span>}
+                <span className="m-title">Last Month</span>
+                {feeTimeframe === "last_month" && <span className="badge badge-purple" style={{ fontSize: 9.5, padding: "1px 6px", flexShrink: 0 }}>Active</span>}
               </div>
               <div className="m-value">
                 {formatCurrency(feeStats?.lastMonth.total || 0)}
               </div>
               <div className="m-delta">
-                {feeStats?.lastMonth.count || 0} collections in previous cycle
+                <span>{feeStats?.lastMonth.count || 0} collections in previous cycle</span>
               </div>
             </div>
 
             {/* Card 4: Selected Period / All Time Total & Outstanding */}
             <div
-              className="metric-card clickable"
+              className={`metric-card clickable ${feeTimeframe === "all" ? "is-active" : ""}`}
               onClick={() => setFeeTimeframe("all")}
-              style={feeTimeframe === "all" ? { borderColor: "var(--indigo-500)", boxShadow: "0 4px 12px rgba(79,107,255,.18)" } : undefined}
               title="Filter by All Time"
             >
               <div className="m-label">
                 <span className="m-dot" style={{ background: "var(--amber-500)" }} />
-                {feeTimeframe === "this_month" ? "All Time Total" : `Total Collection (${feeTimeframe.replace("_", " ")})`}
-                {feeTimeframe === "all" && <span className="badge badge-amber" style={{ fontSize: 9, padding: "0 5px", marginLeft: "auto" }}>Active</span>}
+                <span className="m-title">{feeTimeframe === "this_month" ? "All Time Total" : `Total (${feeTimeframe.replace("_", " ")})`}</span>
+                {feeTimeframe === "all" && <span className="badge badge-amber" style={{ fontSize: 9.5, padding: "1px 6px", flexShrink: 0 }}>Active</span>}
               </div>
               <div className="m-value">
                 {formatCurrency(feeTimeframe === "this_month" ? (feeStats?.allTime.total || feeStats?.filtered.total || 0) : (feeStats?.filtered.total || feeStats?.allTime.total || 0))}
               </div>
               <div className="m-delta">
-                Total Outstanding due: <b style={{ color: "var(--text-900)" }}>{formatCurrency(feeStats?.totals?.due || 0)}</b>
+                <span>Outstanding due: <b style={{ color: "var(--text-900)", fontFamily: "JetBrains Mono, monospace" }}>{formatCurrency(feeStats?.totals?.due || 0)}</b></span>
               </div>
             </div>
           </div>
@@ -11454,7 +11489,12 @@ function FinancePanel({
                 </span>
               </div>
               <div className="card-body" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8, height: 185, paddingTop: 10, position: "relative" }}>
+                <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8, height: 192, padding: "18px 6px 0", position: "relative" }}>
+                  <div style={{ position: "absolute", left: 6, right: 6, top: 22, bottom: 26, pointerEvents: "none", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                    {[0, 1, 2, 3].map((line) => (
+                      <div key={line} style={{ borderTop: "1px dashed var(--border-soft)", width: "100%" }} />
+                    ))}
+                  </div>
                   {(feeStats?.monthlyTrend || []).map((m, idx) => {
                     const hasData = m.amount > 0;
                     const heightPercent = maxMonthlyAmount > 0 && hasData ? Math.max(14, Math.round((m.amount / maxMonthlyAmount) * 100)) : 0;
@@ -11732,15 +11772,15 @@ function FinancePanel({
           </div>
 
           {/* Recent Fee Transactions Table */}
-          <div className="card" style={{ marginBottom: 20 }}>
-            <div className="card-head" style={{ flexWrap: "wrap", gap: 10 }}>
+          <div className="card finance-card" style={{ marginBottom: 20 }}>
+            <div className="card-head" style={{ flexWrap: "wrap", gap: 12, justifyContent: "space-between" }}>
               <div>
                 <h3>Recent Fee Collections Feed</h3>
                 <div className="sub">
                   Showing {recentTotal === 0 ? "0" : recentFromIndex === recentToIndex ? recentFromIndex : `${recentFromIndex}–${recentToIndex}`} of {recentTotal} verified collections ({feeTimeframe.replace("_", " ")})
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginLeft: "auto" }}>
                 {/* Mode Filter Pills */}
                 <div className="pill-tabs">
                   {["all", "UPI", "Cash", "Bank Transfer", "Card"].map((m) => (
@@ -11773,8 +11813,8 @@ function FinancePanel({
               </div>
             </div>
 
-            <div className="table-wrap">
-              <table>
+            <div className="table-wrap finance-table-wrap">
+              <table className="finance-table">
                 <thead>
                   <tr>
                     <th>Candidate</th>
@@ -11819,26 +11859,26 @@ function FinancePanel({
                             {p.centre || "—"}
                           </span>
                         </td>
-                        <td><span className="tag blue">{courseShortCode(p.course)}</span></td>
+                        <td><span className="badge badge-blue">{courseShortCode(p.course)}</span></td>
                         <td className="mono" style={{ fontWeight: 800, color: "var(--green-700)", fontSize: 13 }}>
                           + {formatCurrency(p.amount)}
                         </td>
                         <td>
-                          <span className={`tag ${p.mode === "UPI" ? "green" : p.mode === "Cash" ? "amber" : p.mode === "Card" ? "blue" : "purple"}`} style={{ marginRight: 6 }}>
+                          <span className={`badge ${p.mode === "UPI" ? "badge-green" : p.mode === "Cash" ? "badge-amber" : p.mode === "Card" ? "badge-blue" : "badge-purple"}`} style={{ marginRight: 7 }}>
                             {p.mode}
                           </span>
                           <span className="cell-sub" style={{ display: "inline", fontWeight: 500 }}>{p.paymentPurpose}</span>
                         </td>
-                        <td className="mono" style={{ fontSize: 11, color: "var(--text-400)" }}>{p.transactionId || "—"}</td>
+                        <td className="mono" style={{ fontSize: 11.5, color: "var(--text-400)" }}>{p.transactionId || "—"}</td>
                         <td><span className="cell-sub" style={{ fontWeight: 500 }}>{p.by || "Admin"}</span></td>
-                        <td className="mono" style={{ fontSize: 11, color: "var(--text-400)" }}>{formatDate(p.paidAt)}</td>
+                        <td className="mono" style={{ fontSize: 11.5, color: "var(--text-400)" }}>{formatDate(p.paidAt)}</td>
                         <td style={{ textAlign: "right" }}>
                           {studentObj ? (
                             <button
                               type="button"
-                              className="btn btn-sm btn-ghost"
+                              className="btn btn-sm btn-soft"
                               onClick={() => onOpen(studentObj)}
-                              style={{ padding: "3px 10px", fontSize: 11 }}
+                              style={{ height: 30, padding: "0 12px", fontSize: 11.5 }}
                             >
                               Ledger
                             </button>
