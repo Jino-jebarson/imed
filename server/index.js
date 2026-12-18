@@ -4721,9 +4721,17 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
   const nextStudentStatus = Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "status") ? allowedStudentUpdates.status : existingStudent.status;
   const nextStudentBatch = Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "batch") ? allowedStudentUpdates.batch : existingStudent.batch;
   const isSuper = isHeadSuperAdmin(req.user);
-  const isUpdatingFeePlan = Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "totalFee") ||
-    Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "discountAmount") ||
-    Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "admissionPaymentMode");
+  const feeValueChanged = (field) => {
+    if (!Object.prototype.hasOwnProperty.call(allowedStudentUpdates, field)) return false;
+    const next = allowedStudentUpdates[field];
+    const current = existingStudent[field];
+    if (field === "emiEnabled") return Boolean(next) !== Boolean(current);
+    if (field === "admissionPaymentMode") return normalizeAdmissionPaymentMode(next || "") !== normalizeAdmissionPaymentMode(current || "");
+    if (["admissionUpfrontAmount", "discountAmount", "totalFee", "paidAmount", "emiMonths", "emiAmount"].includes(field)) return Number(next || 0) !== Number(current || 0);
+    return String(next || "") !== String(current || "");
+  };
+  const isUpdatingFeePlan = ["totalFee", "discountAmount", "admissionPaymentMode"].some(feeValueChanged);
+  const hasFeeAmountUpdate = feeFields.some(feeValueChanged);
 
   if (isUpdatingFeePlan) {
     if (isSuper) {
@@ -4731,7 +4739,7 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
         allowedStudentUpdates.feeApproval = {
           status: "approved",
           standardCourseFee: Number(allowedStudentUpdates.totalFee || existingStudent.totalFee || 0),
-          requestedFee: Math.max(0, Number(allowedStudentUpdates.totalFee || existingStudent.totalFee || 0) - Number(allowedStudentUpdates.discountAmount || existingStudent.discountAmount || 0)),
+          requestedFee: Number(allowedStudentUpdates.totalFee ?? existingStudent.totalFee ?? 0),
           requestedDiscount: Number(allowedStudentUpdates.discountAmount || existingStudent.discountAmount || 0),
           reviewedBy: req.user.name || "Super Admin",
           reviewedByRole: req.user.role || "superadmin",
@@ -4746,7 +4754,7 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
       allowedStudentUpdates.feeApproval = {
         status: "pending",
         standardCourseFee: stdFee,
-        requestedFee: Math.max(0, Number(allowedStudentUpdates.totalFee || existingStudent.totalFee || 0) - Number(allowedStudentUpdates.discountAmount || existingStudent.discountAmount || 0)),
+        requestedFee: Number(allowedStudentUpdates.totalFee ?? existingStudent.totalFee ?? 0),
         requestedDiscount: Number(allowedStudentUpdates.discountAmount || existingStudent.discountAmount || 0),
         reason: req.body.feeApprovalReason || existingStudent.feeApproval?.reason || "Fee plan decided/updated by staff",
         requestedBy: req.user.name || "Staff",
@@ -4764,6 +4772,16 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
   const nextPaid = Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "paidAmount") ? Number(allowedStudentUpdates.paidAmount || 0) : Number(existingStudent.paidAmount || 0);
   const nextAdmissionPaymentMode = normalizeAdmissionPaymentMode(Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "admissionPaymentMode") ? allowedStudentUpdates.admissionPaymentMode : existingStudent.admissionPaymentMode);
   const nextNetFee = Math.max(0, nextTotalFee - nextDiscount);
+  const pendingFeePlan = allowedStudentUpdates.feeApproval?.status === "pending" ? allowedStudentUpdates.feeApproval : null;
+  if (pendingFeePlan) {
+    const proposedGrossFee = Number(pendingFeePlan.requestedFee || 0);
+    const proposedDiscount = Number(pendingFeePlan.requestedDiscount || 0);
+    const proposedNetFee = Math.max(0, proposedGrossFee - proposedDiscount);
+    if (!Number.isFinite(proposedGrossFee) || proposedGrossFee < 0 || !Number.isFinite(proposedDiscount) || proposedDiscount < 0 || proposedDiscount > proposedGrossFee) {
+      return sendError(res, 400, "Discount cannot exceed the proposed total course fee");
+    }
+    if (proposedNetFee < nextPaid) return sendError(res, 400, "Proposed net fee cannot be less than payments already recorded");
+  }
   const nextAdmissionUpfront = Object.prototype.hasOwnProperty.call(allowedStudentUpdates, "admissionUpfrontAmount") ? Number(allowedStudentUpdates.admissionUpfrontAmount || 0) : Number(existingStudent.admissionUpfrontAmount || 0);
   const nextDue = Math.max(0, nextNetFee - nextPaid);
   const isPartialEmiPlan = isPartialEmiPaymentMode(nextAdmissionPaymentMode);
@@ -4800,8 +4818,11 @@ app.patch("/api/admin/students/:id", requireAuth, async (req, res) => {
     if (nextDue > 0) return sendError(res, 400, "Clear full fee before moving the candidate to Alumni");
     if (!existingStudent.certificateNumber && existingStudent.certificateStatus !== "Issued") return sendError(res, 400, "Issue the certificate before moving the candidate to Alumni");
   }
-  if (nextDiscount > nextTotalFee) return sendError(res, 400, "Discount cannot exceed final fee");
-  if (nextPaid > nextNetFee) return sendError(res, 400, "Paid amount cannot exceed net course fee");
+  if (hasFeeAmountUpdate && !pendingFeePlan && nextDiscount > nextTotalFee) return sendError(res, 400, "Discount cannot exceed final fee");
+  if (hasFeeAmountUpdate && !pendingFeePlan && (![nextTotalFee, nextDiscount, nextPaid].every(Number.isFinite) || nextTotalFee < 0 || nextDiscount < 0 || nextPaid < 0)) {
+    return sendError(res, 400, "Enter valid non-negative fee and payment amounts");
+  }
+  if (hasFeeAmountUpdate && !pendingFeePlan && nextPaid > nextNetFee) return sendError(res, 400, "Paid amount cannot exceed net course fee");
   if (isPartialEmiPlan) {
     if (nextAdmissionUpfront <= 0) return sendError(res, 400, "Partial amount is required");
     if (nextAdmissionUpfront >= nextNetFee) return sendError(res, 400, "Partial amount must be less than final payable fee");
@@ -5858,8 +5879,12 @@ app.post("/api/admin/finance/fee-approvals/:id/review", requireAuth, async (req,
   }
 
   if (action === "approve") {
-    const requestedFee = Number(student.feeApproval.requestedFee || student.totalFee || 0);
+    const requestedFee = Number(student.feeApproval.requestedFee ?? student.totalFee ?? 0);
     const requestedDiscount = Number(student.feeApproval.requestedDiscount || 0);
+    if (!Number.isFinite(requestedFee) || requestedFee < 0) return sendError(res, 400, "The proposed total course fee is invalid");
+    if (!Number.isFinite(requestedDiscount) || requestedDiscount < 0 || requestedDiscount > requestedFee) return sendError(res, 400, "Discount cannot exceed the proposed total course fee");
+    const proposedNetFee = Math.max(0, requestedFee - requestedDiscount);
+    if (proposedNetFee < Number(student.paidAmount || 0)) return sendError(res, 400, "Proposed net fee cannot be less than payments already recorded");
     student.totalFee = requestedFee;
     student.discountAmount = requestedDiscount;
     student.feeApproval.status = "approved";
@@ -6091,6 +6116,8 @@ app.post("/api/admin/students/:id/request-fee-approval", requireAuth, async (req
   const reason = String(req.body?.reason || "").trim();
 
   if (!Number.isFinite(requestedFee) || requestedFee < 0) return sendError(res, 400, "Please specify a valid requested total fee");
+  if (!Number.isFinite(requestedDiscount) || requestedDiscount < 0 || requestedDiscount > requestedFee) return sendError(res, 400, "Discount cannot exceed the proposed total course fee");
+  if (Math.max(0, requestedFee - requestedDiscount) < Number(student.paidAmount || 0)) return sendError(res, 400, "Net payable cannot be less than payments already recorded");
   if (!reason && !isHeadSuperAdmin(req.user)) return sendError(res, 400, "Please provide a reason / justification for the fee concession");
 
   const isSuper = isHeadSuperAdmin(req.user);

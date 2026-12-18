@@ -5172,6 +5172,7 @@ export default function AdminCrm() {
                                 const standardFee = approval.standardCourseFee || st.totalFee || 0;
                                 const requestedFee = approval.requestedFee ?? st.totalFee ?? 0;
                                 const requestedDiscount = approval.requestedDiscount ?? st.discountAmount ?? 0;
+                                const requestedNetFee = Math.max(0, requestedFee - requestedDiscount);
                                 const isReviewing = feeApprovalReviewingId === st._id;
                                 const canReview = isHeadSuperAdmin || isCenterAdmin;
 
@@ -5263,7 +5264,7 @@ export default function AdminCrm() {
                                           }}
                                         >
                                           <div style={{ fontSize: "11px" }}>
-                                            <span style={{ color: "var(--text-muted)" }}>Fee: </span>
+                                            <span style={{ color: "var(--text-muted)" }}>Gross fee: </span>
                                             <span
                                               style={{
                                                 textDecoration: requestedFee < standardFee ? "line-through" : "none",
@@ -5289,6 +5290,7 @@ export default function AdminCrm() {
                                               -₹{requestedDiscount.toLocaleString("en-IN")} Off
                                             </span>
                                           )}
+                                          <span style={{ fontSize: "11px", color: "var(--text-700)", fontWeight: 700 }}>Net: {formatCurrency(requestedNetFee)}</span>
                                         </div>
 
                                         {approval.reason && (
@@ -12378,6 +12380,7 @@ function FinancePanel({
                     const standardFee = approval.standardCourseFee || st.totalFee || 0;
                     const requestedFee = approval.requestedFee ?? st.totalFee ?? 0;
                     const requestedDiscount = approval.requestedDiscount ?? st.discountAmount ?? 0;
+                    const requestedNetFee = Math.max(0, requestedFee - requestedDiscount);
                     const isReviewing = feeApprovalReviewingId === st._id;
                     const canReview = (isHeadSuperAdmin || isCenterAdmin) && approval.status === "pending";
 
@@ -12399,14 +12402,13 @@ function FinancePanel({
                           </span>
                         </td>
                         <td style={{ verticalAlign: "middle" }}>
-                          <div className="mono" style={{ fontWeight: 800, color: "var(--text-900)", fontSize: 13 }}>
-                            {formatCurrency(requestedFee)}
-                          </div>
+                          <div className="mono" style={{ fontWeight: 800, color: "var(--text-900)", fontSize: 13 }}>Gross: {formatCurrency(requestedFee)}</div>
                           {requestedDiscount > 0 && (
                             <div className="cell-sub" style={{ color: "var(--green-700)", fontWeight: 600 }}>
                               Discount: {formatCurrency(requestedDiscount)}
                             </div>
                           )}
+                          <div className="cell-sub" style={{ fontWeight: 700 }}>Net payable: {formatCurrency(requestedNetFee)}</div>
                         </td>
                         <td style={{ minWidth: 260, maxWidth: 340, verticalAlign: "middle", whiteSpace: "normal" }}>
                           <div style={{ fontSize: 12, color: "var(--text-700)", fontWeight: 500, whiteSpace: "normal", lineHeight: 1.45 }}>
@@ -13486,6 +13488,14 @@ function FeeApprovalRequestModal({
       toast.error("Please enter a valid requested total fee");
       return;
     }
+    if (!Number.isFinite(reqDiscNum) || reqDiscNum < 0 || reqDiscNum > reqFeeNum) {
+      toast.error("Discount cannot exceed the proposed total course fee");
+      return;
+    }
+    if (Math.max(0, reqFeeNum - reqDiscNum) < Number(data.student.paidAmount || 0)) {
+      toast.error("Net payable cannot be less than payments already recorded");
+      return;
+    }
     if (!reason.trim()) {
       toast.error("Please provide a reason / justification for the concession");
       return;
@@ -13539,7 +13549,7 @@ function FeeApprovalRequestModal({
         <form onSubmit={handleSubmit}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
             <div className="field" style={{ margin: 0 }}>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>Proposed Total Fee (₹)</label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Proposed Gross Course Fee (₹)</label>
               <input
                 type="number"
                 min="0"
@@ -17488,6 +17498,7 @@ function ProfilePanel({
   const [editSourceDraft, setEditSourceDraft] = useState("");
   const [editBatchDraft, setEditBatchDraft] = useState("");
   const [editTotalFeeDraft, setEditTotalFeeDraft] = useState("0");
+  const [editDiscountDraft, setEditDiscountDraft] = useState("0");
   const [editExpectedFeeDraft, setEditExpectedFeeDraft] = useState("0");
   const [editStatusDraft, setEditStatusDraft] = useState("");
   const [dropoutModalOpen, setDropoutModalOpen] = useState(false);
@@ -17529,6 +17540,7 @@ function ProfilePanel({
     const initCourseObj = allCourses.find((c) => [c.code, c.name].map((s) => String(s || "").toLowerCase()).includes(initCourse.toLowerCase()));
     const initCourseFee = initCourseObj ? feeWithGst(initCourseObj.fee || 0) : 0;
     setEditTotalFeeDraft(String(profile?.type === "student" ? (profile.data.totalFee || initCourseFee || 0) : 0));
+    setEditDiscountDraft(String(profile?.type === "student" ? profile.data.discountAmount || 0 : 0));
     setEditExpectedFeeDraft(String(profile?.type === "lead" ? (profile.data.expectedFee || initCourseFee || 0) : 0));
     setAdmissionCounsellorDraft(profile?.type === "student" ? (profile.data.counsellorName || (profile.data.counsellor && profile.data.counsellor !== "Unassigned" ? profile.data.counsellor : "")) : "");
     setAdmissionCallerDraft(profile?.type === "student" ? (profile.data.callerName || "") : "");
@@ -17980,7 +17992,7 @@ function ProfilePanel({
     if (!isSuperAdmin) {
       updates.feeApproval = {
         status: "pending",
-        requestedFee: netFee,
+        requestedFee: totalFee,
         requestedDiscount: discountAmount,
         reason: student.feeApproval?.reason || (discountAmount > 0 ? "Admission fee concession" : "Fee plan decided"),
         standardCourseFee: dynamicCoursePayable || totalFee,
@@ -17991,7 +18003,7 @@ function ProfilePanel({
     } else {
       updates.feeApproval = {
         status: "approved",
-        requestedFee: netFee,
+        requestedFee: totalFee,
         requestedDiscount: discountAmount,
         reason: "Approved by Super Admin",
         standardCourseFee: dynamicCoursePayable || totalFee,
@@ -18178,10 +18190,14 @@ function ProfilePanel({
               name="discountAmount"
               label="Discount"
               type="number"
-              defaultValue={String(student.discountAmount || 0)}
+              value={isFeeLockedForBranchStaff ? String(student.discountAmount || 0) : editDiscountDraft}
+              onChange={(e) => setEditDiscountDraft((e.target as HTMLInputElement).value)}
               readOnly={isFeeLockedForBranchStaff}
               helpText={isFeeLockedForBranchStaff ? "Discount is locked. Submit a Concession Request to modify." : undefined}
             />
+            <div className="field full" style={{ border: "1px solid var(--border-soft)", borderRadius: 10, padding: "10px 12px", background: "var(--surface-2, #f8fafc)" }}>
+              <span className="field-help" style={{ margin: 0 }}>Gross course fee {formatCurrency(Number(editTotalFeeDraft || 0))} − discount {formatCurrency(Number(editDiscountDraft || 0))} = <b>Net payable {formatCurrency(Math.max(0, Number(editTotalFeeDraft || 0) - Number(editDiscountDraft || 0)))}</b></span>
+            </div>
             <EditField name="paidAmount" label="Paid amount" type="number" defaultValue={String(student.paidAmount || 0)} />
             <div className="field"><label>EMI enabled</label><select name="emiEnabled" defaultValue={student.emiEnabled ? "true" : ""}><option value="">No</option><option value="true">Yes</option></select></div>
             <EditField name="emiMonths" label="EMI months" type="number" defaultValue={String(student.emiMonths || courseDurationMonths)} />
@@ -18318,8 +18334,9 @@ function ProfilePanel({
                 )}
               </div>
               <div style={{ fontSize: 12.5, color: "var(--text-main)" }}>
-                <strong>Proposed Fee:</strong> {formatCurrency(student.feeApproval.requestedFee || student.totalFee || 0)}
+                <strong>Proposed gross fee:</strong> {formatCurrency(student.feeApproval.requestedFee ?? student.totalFee ?? 0)}
                 {Number(student.feeApproval.requestedDiscount || 0) > 0 && <span> (Discount: {formatCurrency(student.feeApproval.requestedDiscount || 0)})</span>}
+                <div><strong>Net payable:</strong> {formatCurrency(Math.max(0, Number(student.feeApproval.requestedFee ?? student.totalFee ?? 0) - Number(student.feeApproval.requestedDiscount || 0)))}</div>
               </div>
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
                 <strong>Reason:</strong> "{student.feeApproval.reason || "Fee concession"}"
@@ -18665,8 +18682,9 @@ function ProfilePanel({
                 )}
               </div>
               <div style={{ fontSize: 12.5, color: "var(--text-main)" }}>
-                <strong>Proposed Fee:</strong> {formatCurrency(student.feeApproval.requestedFee || student.totalFee || 0)}
+                <strong>Proposed gross fee:</strong> {formatCurrency(student.feeApproval.requestedFee ?? student.totalFee ?? 0)}
                 {Number(student.feeApproval.requestedDiscount || 0) > 0 && <span> (Discount: {formatCurrency(student.feeApproval.requestedDiscount || 0)})</span>}
+                <div><strong>Net payable:</strong> {formatCurrency(Math.max(0, Number(student.feeApproval.requestedFee ?? student.totalFee ?? 0) - Number(student.feeApproval.requestedDiscount || 0)))}</div>
               </div>
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
                 <strong>Reason:</strong> "{student.feeApproval.reason || "Fee concession"}"
@@ -18775,7 +18793,11 @@ function ProfilePanel({
           const pendingPayments = payments.filter((p) => p.status === "pending");
           const approvedPaidTotal = approvedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
           const pendingPaidTotal = pendingPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-          const totalFeeDecided = Number(netFee || student.totalFee || 0);
+          const grossCourseFee = Number(student.totalFee || 0);
+          const netPayable = Math.max(0, grossCourseFee - Number(student.discountAmount || 0));
+          const recordedPaid = Math.max(Number(student.paidAmount || 0), approvedPaidTotal);
+          const balanceDueFromLedger = Math.max(0, netPayable - recordedPaid);
+          const overpaymentFromLedger = Math.max(0, recordedPaid - netPayable);
 
           return (
             <div className="dpane active" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -18788,18 +18810,29 @@ function ProfilePanel({
               }}>
                 <div className="metric-card" style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span className="m-label" style={{ fontSize: 11.5, color: "var(--text-600)", fontWeight: 600 }}>Total Course Fee</span>
+                    <span className="m-label" style={{ fontSize: 11.5, color: "var(--text-600)", fontWeight: 600 }}>Gross Course Fee</span>
                     <span style={{ width: 30, height: 30, borderRadius: 8, background: "var(--blue-50)", color: "var(--indigo-600)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
                       <CreditCard size={15} />
                     </span>
                   </div>
                   <div className="m-value" style={{ fontSize: 21, fontWeight: 800, marginTop: 8, color: "var(--text-900)" }}>
-                    {formatCurrency(totalFeeDecided)}
+                    {formatCurrency(grossCourseFee)}
                   </div>
                   <div className="m-delta" style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-600)", marginTop: 6, fontSize: 11, fontWeight: 600 }}>
                     <span className="m-dot" style={{ background: "var(--indigo-500)" }} />
                     <span>{Number(student.discountAmount || 0) > 0 ? `₹${student.discountAmount} discount` : "Net course payable"}</span>
                   </div>
+                </div>
+
+                <div className="metric-card" style={{ padding: "14px 16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span className="m-label" style={{ fontSize: 11.5, color: "var(--text-600)", fontWeight: 600 }}>Net Payable</span>
+                    <span style={{ width: 30, height: 30, borderRadius: 8, background: "var(--indigo-50)", color: "var(--indigo-600)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                      <BadgeIndianRupee size={15} />
+                    </span>
+                  </div>
+                  <div className="m-value" style={{ fontSize: 21, fontWeight: 800, marginTop: 8, color: "var(--text-900)" }}>{formatCurrency(netPayable)}</div>
+                  <div className="m-delta" style={{ marginTop: 6, fontSize: 11, fontWeight: 600, color: "var(--text-600)" }}>Gross fee minus discount</div>
                 </div>
 
                 <div className="metric-card" style={{ padding: "14px 16px" }}>
@@ -18836,17 +18869,17 @@ function ProfilePanel({
 
                 <div className="metric-card" style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span className="m-label" style={{ fontSize: 11.5, color: "var(--text-600)", fontWeight: 600 }}>Balance Due</span>
-                    <span style={{ width: 30, height: 30, borderRadius: 8, background: due > 0 ? "var(--red-50)" : "var(--green-50)", color: due > 0 ? "var(--red-700)" : "var(--green-700)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                    <span className="m-label" style={{ fontSize: 11.5, color: "var(--text-600)", fontWeight: 600 }}>{overpaymentFromLedger > 0 ? "Overpayment" : "Balance Due"}</span>
+                    <span style={{ width: 30, height: 30, borderRadius: 8, background: overpaymentFromLedger > 0 ? "var(--amber-50)" : balanceDueFromLedger > 0 ? "var(--red-50)" : "var(--green-50)", color: overpaymentFromLedger > 0 ? "var(--amber-700)" : balanceDueFromLedger > 0 ? "var(--red-700)" : "var(--green-700)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
                       <BadgeIndianRupee size={15} />
                     </span>
                   </div>
                   <div className="m-value" style={{ fontSize: 21, fontWeight: 800, marginTop: 8, color: "var(--text-900)" }}>
-                    {formatCurrency(due)}
+                    {formatCurrency(overpaymentFromLedger || balanceDueFromLedger)}
                   </div>
-                  <div className="m-delta" style={{ display: "flex", alignItems: "center", gap: 6, color: due > 0 ? "var(--red-700)" : "var(--green-700)", marginTop: 6, fontSize: 11, fontWeight: 600 }}>
-                    <span className="m-dot" style={{ background: due > 0 ? "var(--red-500)" : "var(--green-500)" }} />
-                    <span>{due > 0 ? "Pending collection" : "Fully settled"}</span>
+                  <div className="m-delta" style={{ display: "flex", alignItems: "center", gap: 6, color: overpaymentFromLedger > 0 ? "var(--amber-700)" : balanceDueFromLedger > 0 ? "var(--red-700)" : "var(--green-700)", marginTop: 6, fontSize: 11, fontWeight: 600 }}>
+                    <span className="m-dot" style={{ background: overpaymentFromLedger > 0 ? "var(--amber-500)" : balanceDueFromLedger > 0 ? "var(--red-500)" : "var(--green-500)" }} />
+                    <span>{overpaymentFromLedger > 0 ? "Review fee plan or payment credit" : balanceDueFromLedger > 0 ? "Pending collection" : "Fully settled"}</span>
                   </div>
                 </div>
               </div>
