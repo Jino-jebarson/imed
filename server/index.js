@@ -3699,6 +3699,109 @@ app.get("/api/admin/internship/students", requireAuth, async (req, res) => {
   });
 });
 
+app.get("/api/admin/internship/logs", requireAuth, async (req, res) => {
+  const scopeFilter = await scopedDataFilter(req, req.query);
+  const studentClauses = [scopeFilter];
+  if (isCounsellorAccount(req.user)) studentClauses.push({ counsellor: req.user.name });
+  if (isTeacherAccount(req.user)) {
+    const teacherScope = await teacherAcademicBatchScope(req.user);
+    studentClauses.push({ $or: [{ teacher: req.user.name }, { batch: { $in: teacherScope.batchNames } }] });
+  }
+
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  let studentFilter = { $and: studentClauses };
+  if (q) {
+    const search = new RegExp(escapeRegex(q), "i");
+    const matchingHospitalIds = await InternshipAssignment.distinct("studentId", {
+      $or: ["facilityName", "facilityLocation", "supervisorName", "departmentRotation"].map((field) => ({ [field]: search })),
+    });
+    studentFilter = { $and: [...studentClauses, { $or: [
+      { fullName: search }, { admissionNumber: search }, { phone: search }, { email: search },
+      { batch: search }, { course: search }, { _id: { $in: matchingHospitalIds } },
+    ] }] };
+  }
+
+  const students = await Student.find(studentFilter).select("_id fullName admissionNumber batch centre franchiseId").lean();
+  const studentById = new Map(students.map((student) => [String(student._id), student]));
+  const assignments = students.length ? await InternshipAssignment.find({ studentId: { $in: students.map((student) => student._id) } }).lean() : [];
+  const assignmentByStudent = new Map(assignments.map((assignment) => [String(assignment.studentId), assignment]));
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const dateFilter = attendanceRangeFilter(req.query);
+  const logStatus = String(req.query.logStatus || "all");
+  const statusFilter = logStatus === "completed" ? { loginAt: { $exists: true }, logoutAt: { $exists: true } }
+    : logStatus === "pendingLogout" ? { loginAt: { $exists: true }, logoutAt: { $exists: false } }
+      : logStatus === "pendingLogin" ? { loginAt: { $exists: false } } : {};
+  const logFilter = assignmentIds.length ? { assignmentId: { $in: assignmentIds }, ...dateFilter, ...statusFilter } : { _id: { $in: [] } };
+  const summaryStudentIds = req.query.date ? await Student.distinct("_id", { $and: studentClauses }) : [];
+  const summaryAssignmentIds = summaryStudentIds.length ? await InternshipAssignment.distinct("_id", { studentId: { $in: summaryStudentIds } }) : [];
+  const summaryFilter = summaryAssignmentIds.length ? { assignmentId: { $in: summaryAssignmentIds }, ...dateFilter } : { _id: { $in: [] } };
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  const [total, logs, dayLogs] = await Promise.all([
+    InternshipLog.countDocuments(logFilter),
+    InternshipLog.find(logFilter).sort({ date: -1, loginAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+    req.query.date ? InternshipLog.find(summaryFilter).select("loginAt logoutAt").lean() : Promise.resolve([]),
+  ]);
+  const data = logs.flatMap((log) => {
+    const student = studentById.get(String(log.studentId));
+    if (!student) return [];
+    return [{ student: { ...student, internshipAssignment: assignmentByStudent.get(String(student._id)) || null }, log }];
+  });
+  res.json({
+    ok: true,
+    data,
+    meta: paginationMeta(total, page, limit),
+    summary: {
+      loggedIn: dayLogs.filter((log) => log.loginAt).length,
+      pendingLogout: dayLogs.filter((log) => log.loginAt && !log.logoutAt).length,
+      completed: dayLogs.filter((log) => log.loginAt && log.logoutAt).length,
+    },
+  });
+});
+
+app.get("/api/admin/internship/logbooks", requireAuth, async (req, res) => {
+  const studentClauses = [await scopedDataFilter(req, req.query)];
+  if (isCounsellorAccount(req.user)) studentClauses.push({ counsellor: req.user.name });
+  if (isTeacherAccount(req.user)) {
+    const teacherScope = await teacherAcademicBatchScope(req.user);
+    studentClauses.push({ $or: [{ teacher: req.user.name }, { batch: { $in: teacherScope.batchNames } }] });
+  }
+
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  let studentFilter = { $and: studentClauses };
+  if (q) {
+    const search = new RegExp(escapeRegex(q), "i");
+    const matchingHospitalIds = await InternshipAssignment.distinct("studentId", {
+      $or: ["facilityName", "facilityLocation", "supervisorName", "departmentRotation"].map((field) => ({ [field]: search })),
+    });
+    studentFilter = { $and: [...studentClauses, { $or: [
+      { fullName: search }, { admissionNumber: search }, { phone: search }, { email: search },
+      { batch: search }, { course: search }, { _id: { $in: matchingHospitalIds } },
+    ] }] };
+  }
+  const students = await Student.find(studentFilter).select("_id fullName admissionNumber batch centre franchiseId").lean();
+  const studentById = new Map(students.map((student) => [String(student._id), student]));
+  const assignments = students.length ? await InternshipAssignment.find({ studentId: { $in: students.map((student) => student._id) } }).lean() : [];
+  const assignmentByStudent = new Map(assignments.map((assignment) => [String(assignment.studentId), assignment]));
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const status = String(req.query.status || "pending");
+  const statusFilter = status === "pending" ? { verified: { $ne: true } } : status === "verified" ? { verified: true } : {};
+  const entryFilter = assignmentIds.length ? { assignmentId: { $in: assignmentIds }, ...statusFilter } : { _id: { $in: [] } };
+  const summaryStudentIds = await Student.distinct("_id", { $and: studentClauses });
+  const summaryAssignmentIds = summaryStudentIds.length ? await InternshipAssignment.distinct("_id", { studentId: { $in: summaryStudentIds } }) : [];
+  const summaryFilter = summaryAssignmentIds.length ? { assignmentId: { $in: summaryAssignmentIds }, verified: { $ne: true } } : { _id: { $in: [] } };
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  const [total, entries, pendingCount] = await Promise.all([
+    LogbookEntry.countDocuments(entryFilter),
+    LogbookEntry.find(entryFilter).sort({ date: -1, createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+    LogbookEntry.countDocuments(summaryFilter),
+  ]);
+  const data = entries.flatMap((entry) => {
+    const student = studentById.get(String(entry.studentId));
+    return student ? [{ student: { ...student, internshipAssignment: assignmentByStudent.get(String(student._id)) || null }, entry }] : [];
+  });
+  res.json({ ok: true, data, meta: paginationMeta(total, page, limit), summary: { pendingCount } });
+});
+
 app.get("/api/admin/students/:id/internship-logs/:logId/:photoType", requireAuth, async (req, res) => {
   if (!["login", "logout"].includes(req.params.photoType)) return sendError(res, 400, "Invalid internship photo request");
   const student = await Student.findById(req.params.id).select("franchiseId centre teacher batch").lean();

@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import * as XLSX from "xlsx";
@@ -1596,8 +1596,11 @@ export default function AdminCrm() {
   const [internshipRosterTotal, setInternshipRosterTotal] = useState(0);
   const [internshipRosterLoading, setInternshipRosterLoading] = useState(false);
   const [internshipRosterSearch, setInternshipRosterSearch] = useState("");
+  const [internshipRosterAppliedSearch, setInternshipRosterAppliedSearch] = useState("");
   const [internshipRosterStatus, setInternshipRosterStatus] = useState("all");
   const [internshipRosterPage, setInternshipRosterPage] = useState(1);
+  const [logbookReviewRefreshKey, setLogbookReviewRefreshKey] = useState(0);
+  const [internshipPendingLogbookCount, setInternshipPendingLogbookCount] = useState(0);
   const internshipRosterRequestRef = useRef(0);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [attendanceSummaries, setAttendanceSummaries] = useState<AttendanceSummary[]>([]);
@@ -1813,7 +1816,6 @@ export default function AdminCrm() {
     : (panel === "mystudents" || (isStudentStaffAccount && ["attendance", "dashboard", "internship"].includes(panel)))
       ? students.filter((student) => !isStudentStaffAccount || (isCounsellorAccount ? student.counsellor === user?.name : teacherAssignedBatchNames.includes(student.batch || "") || student.teacher === user?.name))
       : students;
-  const pendingLogbookReviewCount = visibleStudents.reduce((total, student) => total + (student.logbookEntries || []).filter((entry) => !entry.verified).length, 0);
   const [pageTitle, defaultPageSub] = panelTitles[panel];
   const pageSub = defaultPageSub;
   const scopeFilterPanels: Panel[] = ["dashboard", "leads", "admissions", "allstudents", "mystudents", "finance", "emi", "receipts", "cert", "alumni", "attendance", "logs", "batch", "internship", "nps", "inventory"];
@@ -2239,7 +2241,7 @@ export default function AdminCrm() {
     setStudentMeta(res.meta || null);
   };
 
-  const loadInternshipRoster = async (page = internshipRosterPage, search = internshipRosterSearch, status = internshipRosterStatus) => {
+  const loadInternshipRoster = async (page = internshipRosterPage, search = internshipRosterAppliedSearch, status = internshipRosterStatus) => {
     const requestId = ++internshipRosterRequestRef.current;
     setInternshipRosterLoading(true);
     try {
@@ -2255,6 +2257,28 @@ export default function AdminCrm() {
       if (requestId === internshipRosterRequestRef.current) setInternshipRosterLoading(false);
     }
   };
+
+  const loadInternshipAttendanceLogs = useCallback(async (date: string, search: string, logStatus: string, page = 1) => {
+    const suffix = queryString({ franchiseId: scopedFranchiseId, date, q: search.trim(), logStatus, page: String(page), limit: "100" });
+    const result = await api<Array<{ student: Student; log: InternshipLog }>>(`/api/admin/internship/logs${suffix}`, { headers: { Authorization: `Bearer ${token}` } });
+    return {
+      data: result.data || [],
+      meta: result.meta || null,
+      summary: (result as ApiResult<Array<{ student: Student; log: InternshipLog }>> & { summary?: { loggedIn?: number; pendingLogout?: number; completed?: number } }).summary,
+    };
+  }, [scopedFranchiseId, token]);
+
+  const loadInternshipLogbooks = useCallback(async (search: string, status: string, page = 1) => {
+    const suffix = queryString({ franchiseId: scopedFranchiseId, q: search.trim(), status, page: String(page), limit: "25" });
+    const result = await api<Array<{ student: Student; entry: LogbookEntry }>>(`/api/admin/internship/logbooks${suffix}`, { headers: { Authorization: `Bearer ${token}` } });
+    const summary = (result as ApiResult<Array<{ student: Student; entry: LogbookEntry }>> & { summary?: { pendingCount?: number } }).summary;
+    setInternshipPendingLogbookCount(summary?.pendingCount || 0);
+    return {
+      data: result.data || [],
+      meta: result.meta || null,
+      summary,
+    };
+  }, [scopedFranchiseId, token]);
 
   const loadTeacherDashboardStudents = async () => {
     const requestId = ++teacherDashboardStudentsRequestRef.current;
@@ -2288,6 +2312,7 @@ export default function AdminCrm() {
         body: JSON.stringify({ verified, supervisorRemark: supervisorRemark.trim() }),
       });
       toast.success(verified ? "Logbook entry verified" : "Logbook entry moved back to pending");
+      setLogbookReviewRefreshKey((value) => value + 1);
       await loadStudents();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to update logbook entry");
@@ -3143,9 +3168,9 @@ export default function AdminCrm() {
   useEffect(() => { if (token && (panel === "allstudents" || panel === "mystudents")) { void loadStudents(studentPage); void loadDeletionApprovals(); } }, [token, studentPage, panel, scopedFranchiseId, selectedDate]);
   useEffect(() => {
     if (!token || panel !== "internship") return;
-    const timer = window.setTimeout(() => void loadInternshipRoster(internshipRosterPage, internshipRosterSearch, internshipRosterStatus), internshipRosterSearch ? 250 : 0);
+    const timer = window.setTimeout(() => void loadInternshipRoster(internshipRosterPage, internshipRosterAppliedSearch, internshipRosterStatus), 0);
     return () => window.clearTimeout(timer);
-  }, [token, panel, internshipRosterPage, internshipRosterSearch, internshipRosterStatus, scopedFranchiseId]);
+  }, [token, panel, internshipRosterPage, internshipRosterAppliedSearch, internshipRosterStatus, scopedFranchiseId]);
   useEffect(() => { if (token && canManageSettings) void loadCounsellors(); }, [token, canManageSettings]);
   useEffect(() => { if (token && (canManageSettings || isCounsellorAccount)) void loadTeachers(); }, [token, canManageSettings, isCounsellorAccount]);
   useEffect(() => { if (token && (panel === "attendance" || (isTeacherAccount && panel === "dashboard"))) void loadAttendance(); }, [panel, isTeacherAccount, attendanceDateValue, visibleStudents.length]);
@@ -4657,7 +4682,7 @@ export default function AdminCrm() {
                     {item.icon}<span>{item.label}</span>
                     {item.key === "leads" && newAssignedLeads.length > 0 && <em className="nav-badge" style={{ background: "#4f46e5", color: "#ffffff", fontWeight: 800 }}>{newAssignedLeads.length}</em>}
                     {item.key === "admissions" && admissionPendingCount > 0 && <em className="nav-badge nav-badge-admission">{admissionPendingCount}</em>}
-                    {item.key === "internship" && pendingLogbookReviewCount > 0 && <em className="nav-badge">{pendingLogbookReviewCount}</em>}
+                    {item.key === "internship" && internshipPendingLogbookCount > 0 && <em className="nav-badge">{internshipPendingLogbookCount}</em>}
                     {item.key === "finance" && (pendingFeeApprovalsCount + pendingPaymentApprovalsCount) > 0 && <em className="nav-badge" style={{ background: "#dc2626", color: "#ffffff", fontWeight: 700 }}>{pendingFeeApprovalsCount + pendingPaymentApprovalsCount}</em>}
                     {(item.key === "allstudents" || item.key === "mystudents") && candidateDeletionPendingCount > 0 && (
                       <em
@@ -5493,7 +5518,7 @@ export default function AdminCrm() {
             {panel === "attendance" && <AttendancePanel students={visibleStudents} attendance={attendance} draft={attendanceDraft} setDraft={setAttendanceDraft} attendanceDate={attendanceDateValue} setAttendanceDate={setAttendanceDateValue} onRefresh={loadAttendance} onSave={saveAttendance} />}
             {panel === "logs" && <LogsPanel logs={attendanceSummaries} onSelect={(summary) => { setSelectedAttendanceSummary(summary); setPanel("attdetail"); }} />}
             {panel === "attdetail" && <AttendanceDetailPanel summary={selectedAttendanceSummary} logs={attendanceDetailLogs} filters={attendanceDetailFilters} setFilters={setAttendanceDetailFilters} onBack={() => setPanel("logs")} />}
-            {panel === "internship" && canUseInternship && <InternshipPanel students={visibleStudents} rosterStudents={internshipRoster} rosterMeta={internshipRosterMeta} rosterTotal={internshipRosterTotal} rosterLoading={internshipRosterLoading} rosterSearch={internshipRosterSearch} rosterStatus={internshipRosterStatus} canEditInternships={canManageInternships} onRosterSearch={(value) => { setInternshipRosterSearch(value); setInternshipRosterPage(1); }} onRosterStatus={(value) => { setInternshipRosterStatus(value); setInternshipRosterPage(1); }} onRosterPage={setInternshipRosterPage} onRefreshRoster={() => void loadInternshipRoster()} onRosterSaveInternship={saveStudentInternship} user={user} onPreviewPhoto={openInternshipPhotoPreview} onReviewLogbook={reviewLogbookEntry} />}
+            {panel === "internship" && canUseInternship && <InternshipPanel rosterStudents={internshipRoster} rosterMeta={internshipRosterMeta} rosterTotal={internshipRosterTotal} rosterLoading={internshipRosterLoading} rosterSearch={internshipRosterSearch} rosterStatus={internshipRosterStatus} canEditInternships={canManageInternships} onRosterSearch={setInternshipRosterSearch} onApplyRosterSearch={() => { setInternshipRosterAppliedSearch(internshipRosterSearch); setInternshipRosterPage(1); }} onRosterStatus={(value) => { setInternshipRosterStatus(value); setInternshipRosterPage(1); }} onRosterPage={setInternshipRosterPage} onRefreshRoster={() => void loadInternshipRoster()} onLoadAttendanceLogs={loadInternshipAttendanceLogs} onLoadLogbooks={loadInternshipLogbooks} logbookRefreshKey={logbookReviewRefreshKey} onRosterSaveInternship={saveStudentInternship} user={user} onPreviewPhoto={openInternshipPhotoPreview} onReviewLogbook={reviewLogbookEntry} />}
             {panel === "nps" && canManageNps && <NpsPanel dashboard={npsDashboard} responses={npsResponses} meta={npsMeta} filters={npsFilters} setFilters={(next) => { setNpsFilters(next); setNpsPage(1); }} courses={courseOptions} batches={visibleBatches} canManage={canManageNps} onPage={setNpsPage} onFollowUp={saveNpsFollowUp} onExport={exportNps} />}
             {panel === "finance" && (
               <FinancePanel
@@ -8750,31 +8775,82 @@ function DropoutsModal({ students, meta, dropoutBalance, onPage, onClose }: { st
   );
 }
 
-function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, rosterLoading, rosterSearch, rosterStatus, canEditInternships, onRosterSearch, onRosterStatus, onRosterPage, onRefreshRoster, onRosterSaveInternship, user, onPreviewPhoto, onReviewLogbook }: { students: Student[]; rosterStudents: Student[]; rosterMeta: PaginationMeta | null; rosterTotal: number; rosterLoading: boolean; rosterSearch: string; rosterStatus: string; canEditInternships: boolean; onRosterSearch: (value: string) => void; onRosterStatus: (value: string) => void; onRosterPage: (page: number) => void; onRefreshRoster: () => void; onRosterSaveInternship: (event: FormEvent<HTMLFormElement>, student: Student) => Promise<boolean>; user: AdminUser | null; onPreviewPhoto: (student: Student, log: InternshipLog, photoType: "login" | "logout") => void; onReviewLogbook: (student: Student, entry: LogbookEntry, verified?: boolean, supervisorRemark?: string) => void }) {
+function InternshipPanel({ rosterStudents, rosterMeta, rosterTotal, rosterLoading, rosterSearch, rosterStatus, canEditInternships, onRosterSearch, onApplyRosterSearch, onRosterStatus, onRosterPage, onRefreshRoster, onLoadAttendanceLogs, onLoadLogbooks, logbookRefreshKey, onRosterSaveInternship, user, onPreviewPhoto, onReviewLogbook }: { rosterStudents: Student[]; rosterMeta: PaginationMeta | null; rosterTotal: number; rosterLoading: boolean; rosterSearch: string; rosterStatus: string; canEditInternships: boolean; onRosterSearch: (value: string) => void; onApplyRosterSearch: () => void; onRosterStatus: (value: string) => void; onRosterPage: (page: number) => void; onRefreshRoster: () => void; onLoadAttendanceLogs: (date: string, search: string, status: string, page?: number) => Promise<{ data: Array<{ student: Student; log: InternshipLog }>; meta: PaginationMeta | null; summary?: { loggedIn?: number; pendingLogout?: number; completed?: number } }>; onLoadLogbooks: (search: string, status: string, page?: number) => Promise<{ data: Array<{ student: Student; entry: LogbookEntry }>; meta: PaginationMeta | null; summary?: { pendingCount?: number } }>; logbookRefreshKey: number; onRosterSaveInternship: (event: FormEvent<HTMLFormElement>, student: Student) => Promise<boolean>; user: AdminUser | null; onPreviewPhoto: (student: Student, log: InternshipLog, photoType: "login" | "logout") => void; onReviewLogbook: (student: Student, entry: LogbookEntry, verified?: boolean, supervisorRemark?: string) => void }) {
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [date, setDate] = useState(dateInputValue());
+  const [attendanceRows, setAttendanceRows] = useState<Array<{ student: Student; log: InternshipLog }>>([]);
+  const [attendanceMeta, setAttendanceMeta] = useState<PaginationMeta | null>(null);
+  const [attendanceSummary, setAttendanceSummary] = useState<{ loggedIn?: number; pendingLogout?: number; completed?: number }>({});
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceError, setAttendanceError] = useState("");
+  const [attendanceReload, setAttendanceReload] = useState(0);
+  const [attendancePage, setAttendancePage] = useState(1);
   const [logbookStatus, setLogbookStatus] = useState("pending");
+  const [logbookSearch, setLogbookSearch] = useState("");
+  const [debouncedLogbookSearch, setDebouncedLogbookSearch] = useState("");
+  const [logbookRows, setLogbookRows] = useState<Array<{ student: Student; entry: LogbookEntry }>>([]);
+  const [logbookMeta, setLogbookMeta] = useState<PaginationMeta | null>(null);
+  const [logbookPendingCount, setLogbookPendingCount] = useState(0);
+  const [logbookLoading, setLogbookLoading] = useState(false);
+  const [logbookError, setLogbookError] = useState("");
+  const [logbookPage, setLogbookPage] = useState(1);
+  const [logbookReload, setLogbookReload] = useState(0);
   const [internshipTab, setInternshipTab] = useState<"students" | "logs" | "logbook">("students");
   const [selectedInternshipStudent, setSelectedInternshipStudent] = useState<Student | null>(null);
   const [editingInternship, setEditingInternship] = useState(false);
   const todayKey = dateInputValue();
-  const assignedStudents = students.filter((student) => student.internshipAssignment);
-  const rows = assignedStudents.flatMap((student) => (student.internshipLogs || []).map((log) => ({ student, log, gps: gpsMatchInfo(log, student.internshipAssignment) })));
-  const logbookRows = assignedStudents.flatMap((student) => (student.logbookEntries || []).map((entry) => ({ student, entry })));
-  const todayRows = rows.filter(({ log }) => dateInputValue(log.date) === todayKey);
+  const rows = attendanceRows.map(({ student, log }) => ({ student, log, gps: gpsMatchInfo(log, student.internshipAssignment) }));
+  const todayRows = date === todayKey ? rows : [];
   const filteredRows = rows.filter(({ student, log, gps }) => {
-    const text = `${student.fullName} ${student.admissionNumber || ""} ${student.batch || ""} ${student.centre || ""} ${student.internshipAssignment?.facilityName || ""}`.toLowerCase();
     const logState = log.loginAt && log.logoutAt ? "completed" : log.loginAt ? "pendingLogout" : "pendingLogin";
-    return (!query || text.includes(query.toLowerCase())) && (!date || dateInputValue(log.date) === date) && (status === "all" || status === logState || (status === "gpsReview" && ["Location differs", "GPS needs review"].includes(gps.label)));
+    return status === "all" || status === logState || (status === "gpsReview" && ["Location differs", "GPS needs review"].includes(gps.label));
   });
-  const pendingLogout = todayRows.filter(({ log }) => log.loginAt && !log.logoutAt).length;
-  const completedToday = todayRows.filter(({ log }) => log.loginAt && log.logoutAt).length;
+  const pendingLogout = attendanceSummary.pendingLogout ?? todayRows.filter(({ log }) => log.loginAt && !log.logoutAt).length;
+  const completedToday = attendanceSummary.completed ?? todayRows.filter(({ log }) => log.loginAt && log.logoutAt).length;
   const gpsReview = rows.filter(({ gps }) => ["Location differs", "GPS needs review"].includes(gps.label)).length;
-  const pendingLogbooks = logbookRows.filter(({ entry }) => !entry.verified).length;
+  const pendingLogbooks = logbookPendingCount;
+  useEffect(() => {
+    if (internshipTab !== "logs") return;
+    let active = true;
+    setAttendanceLoading(true);
+    setAttendanceError("");
+    onLoadAttendanceLogs(date, debouncedQuery, status, attendancePage).then((result) => {
+      if (!active) return;
+      setAttendanceRows(result.data);
+      setAttendanceMeta(result.meta);
+      setAttendanceSummary(result.summary || {});
+    }).catch((error) => {
+      if (!active) return;
+      setAttendanceRows([]);
+      setAttendanceMeta(null);
+      setAttendanceSummary({});
+      setAttendanceError(error instanceof Error ? error.message : "Could not load internship logs");
+    }).finally(() => { if (active) setAttendanceLoading(false); });
+    return () => { active = false; };
+  }, [internshipTab, date, debouncedQuery, status, attendancePage, attendanceReload, onLoadAttendanceLogs]);
+  useEffect(() => {
+    if (internshipTab !== "logbook") return;
+    let active = true;
+    setLogbookLoading(true);
+    setLogbookError("");
+    onLoadLogbooks(debouncedLogbookSearch, logbookStatus, logbookPage).then((result) => {
+      if (!active) return;
+      setLogbookRows(result.data);
+      setLogbookMeta(result.meta);
+      setLogbookPendingCount(result.summary?.pendingCount || 0);
+    }).catch((error) => {
+      if (!active) return;
+      setLogbookRows([]);
+      setLogbookMeta(null);
+      setLogbookPendingCount(0);
+      setLogbookError(error instanceof Error ? error.message : "Could not load logbook entries");
+    }).finally(() => { if (active) setLogbookLoading(false); });
+    return () => { active = false; };
+  }, [internshipTab, debouncedLogbookSearch, logbookStatus, logbookPage, logbookReload, logbookRefreshKey, onLoadLogbooks]);
   const filteredLogbooks = logbookRows.filter(({ student, entry }) => {
-    const text = `${student.fullName} ${student.admissionNumber || ""} ${student.batch || ""} ${entry.departmentArea || ""}`.toLowerCase();
-    return (!query || text.includes(query.toLowerCase())) && (logbookStatus === "all" || (logbookStatus === "pending" ? !entry.verified : Boolean(entry.verified)));
+    return logbookStatus === "all" || (logbookStatus === "pending" ? !entry.verified : Boolean(entry.verified));
   });
   const scopeCopy = user?.role?.includes("teacher") ? "assigned students only" : user?.role === "superadmin" ? "all centres" : user?.role === "center_admin" ? "all branches in centre" : "current centre scope";
 
@@ -8783,9 +8859,10 @@ function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, ro
       <style>{`.internship-roster-head-actions{display:flex;align-items:center;gap:10px}.internship-roster-table{min-width:1180px;table-layout:fixed}.internship-roster-table th,.internship-roster-table td{vertical-align:middle}.internship-roster-table th:nth-child(1){width:210px}.internship-roster-table th:nth-child(2){width:130px}.internship-roster-table th:nth-child(3){width:150px}.internship-roster-table th:nth-child(4){width:190px}.internship-roster-table th:nth-child(5){width:140px}.internship-roster-table th:nth-child(6){width:150px}.internship-roster-table th:nth-child(7){width:160px}.internship-roster-table th:nth-child(8){width:105px}.internship-roster-table th:nth-child(9){width:90px}.internship-roster-table td{overflow:hidden;text-overflow:ellipsis}.internship-roster-cell{min-width:0}.internship-roster-cell b{display:block;overflow:hidden;color:#161b33;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.internship-roster-cell span{display:block;overflow:hidden;margin-top:3px;color:#99a1b3;font-size:11px;text-overflow:ellipsis;white-space:nowrap}.internship-roster-status{display:inline-flex;border-radius:999px;padding:5px 9px;background:#eef1ff;color:#4f6bff;font-size:10px;font-weight:800}.internship-roster-status.active{background:#e8f8f2;color:#087e62}.internship-roster-status.completed{background:#eff1f5;color:#5a6273}.internship-roster-status.terminated{background:#fff0f0;color:#c23939}.internship-roster-detail-overlay{position:fixed;inset:0;z-index:280;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,14,29,.48)}.internship-roster-detail{width:min(680px,96vw);max-height:min(86vh,820px);overflow:auto;border:1px solid #e3e8f2;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(10,14,29,.25)}.internship-roster-detail-head{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:20px 22px;border-bottom:1px solid #e8ebf2;background:#fff}.internship-roster-detail-head h3{margin:0;color:#141a32;font-size:17px}.internship-roster-detail-head p{margin:5px 0 0;color:#8992a6;font-size:12px}.internship-roster-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:18px 22px 22px}.internship-roster-detail-item{min-width:0;padding:12px;border:1px solid #e8ebf2;border-radius:10px;background:#fbfcff}.internship-roster-detail-item span{display:block;margin-bottom:5px;color:#8992a6;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.internship-roster-detail-item b{display:block;overflow-wrap:anywhere;color:#26304c;font-size:12px;line-height:1.45}@media(max-width:600px){.internship-roster-head-actions{gap:6px}.internship-roster-detail-grid{grid-template-columns:1fr}.internship-roster-detail-head{padding:16px}}`}</style>
       <style>{`.internship-roster-detail-overlay{justify-content:flex-end;padding:0}.internship-roster-detail{display:flex;width:520px;max-width:94vw;height:100vh;max-height:100vh;flex-direction:column;overflow:hidden;border:0;border-left:1px solid #e3e8f2;border-radius:0;animation:internshipRosterDrawerIn .22s ease-out both}.internship-roster-detail-head{flex:0 0 auto;padding:20px 22px}.internship-roster-detail-grid{flex:1;overflow-y:auto;align-content:start;padding:18px 22px 28px}@keyframes internshipRosterDrawerIn{from{transform:translateX(100%)}to{transform:translateX(0)}}@media(max-width:600px){.internship-roster-detail{width:100vw;max-width:100vw}.internship-roster-detail-grid{grid-template-columns:1fr;padding:14px 16px 24px}.internship-roster-detail-head{padding:16px}}@media(prefers-reduced-motion:reduce){.internship-roster-detail{animation:none}}`}</style>
       <style>{`.internship-roster-table{min-width:1240px}.internship-roster-table th:nth-child(9){width:95px}.internship-roster-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}`}</style>
+      <style>{`.internship-logbook-toolbar{margin-bottom:14px}.internship-logbook-toolbar .internship-logbook-status{display:inline-flex;align-items:center;gap:3px;margin-left:auto;padding:3px;border:1px solid #e1e6f0;border-radius:10px;background:#f5f7fb}.internship-logbook-toolbar .internship-logbook-status button{display:inline-flex;align-items:center;justify-content:center;height:29px;padding:0 12px;border:1px solid transparent;border-radius:7px;background:transparent;color:#68738b;font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;transition:background .15s ease,color .15s ease,box-shadow .15s ease}.internship-logbook-toolbar .internship-logbook-status button:hover{background:#e9edf7;color:#33415e}.internship-logbook-toolbar .internship-logbook-status button.active{border-color:#e2e7f0;background:#fff;color:#435bea;box-shadow:0 1px 3px rgba(18,31,61,.1)}.internship-logbook-toolbar .btn{flex:0 0 auto}@media(max-width:700px){.internship-logbook-toolbar .internship-logbook-status{margin-left:0}}`}</style>
       <div className="grid-metrics internship-metrics">
         <MetricCard label="Assigned internships" value={rosterTotal} dot="#4F6BFF" delta={scopeCopy} />
-        <MetricCard label="Logged in today" value={todayRows.filter(({ log }) => log.loginAt).length} dot="#14B8A6" delta="duty started" />
+        <MetricCard label="Logged in today" value={date === todayKey ? attendanceSummary.loggedIn ?? todayRows.filter(({ log }) => log.loginAt).length : 0} dot="#14B8A6" delta="duty started" />
         <MetricCard label="Pending logout" value={pendingLogout} dot="#F5A524" delta="logout pending" down={pendingLogout > 0} />
         <MetricCard label="GPS review" value={gpsReview} dot="#E5484D" delta="needs check" down={gpsReview > 0} />
         <MetricCard label="Logbook review" value={pendingLogbooks} dot="#8B5CF6" delta="pending faculty review" down={pendingLogbooks > 0} />
@@ -8798,7 +8875,7 @@ function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, ro
       {internshipTab === "students" && <div className="card internship-monitor-card">
         <div className="card-head"><div><h3>Internship students</h3><div className="sub">Assigned students and hospital posting details</div></div><div className="internship-roster-head-actions"><span className="badge badge-blue">{rosterMeta?.total || 0} students</span><button type="button" className="btn btn-ghost btn-sm" onClick={onRefreshRoster} disabled={rosterLoading}><RefreshCw size={14} className={rosterLoading ? "spin-icon" : ""} />Refresh</button></div></div>
         <div className="card-body internship-monitor-body">
-          <div className="filter-bar internship-filter-bar"><div className="fbtn internship-search-field"><Search size={14} /><input value={rosterSearch} onChange={(event) => onRosterSearch(event.target.value)} placeholder="Search student, admission, hospital..." aria-label="Search internship students" /></div><select className="fbtn" value={rosterStatus} onChange={(event) => onRosterStatus(event.target.value)} aria-label="Filter internship status"><option value="all">All statuses</option><option value="Assigned">Assigned</option><option value="Active">Active</option><option value="Completed">Completed</option><option value="Terminated">Terminated</option></select></div>
+          <div className="filter-bar internship-filter-bar"><div className="fbtn internship-search-field"><Search size={14} /><input value={rosterSearch} onChange={(event) => onRosterSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onApplyRosterSearch(); }} placeholder="Search student, admission, hospital..." aria-label="Search internship students" /></div><button type="button" className="btn btn-primary btn-sm" onClick={onApplyRosterSearch}><Search size={14} />Search</button><select className="fbtn" value={rosterStatus} onChange={(event) => onRosterStatus(event.target.value)} aria-label="Filter internship status"><option value="all">All statuses</option><option value="Assigned">Assigned</option><option value="Active">Active</option><option value="Completed">Completed</option><option value="Terminated">Terminated</option></select></div>
           <div className="table-wrap internship-monitor-table-wrap"><table className="internship-monitor-table internship-roster-table"><thead><tr><th>Student</th><th>Branch</th><th>Course / batch</th><th>Hospital</th><th>Department</th><th>Supervisor</th><th>Internship period</th><th>Status</th><th /></tr></thead><tbody>{rosterStudents.map((student) => { const assignment = student.internshipAssignment; const stateClass = String(assignment?.status || "Assigned").toLowerCase(); return <tr key={student._id}><td><div className="lead-name-cell internship-student-cell"><span className="avatar lead-avatar">{initials(student.fullName)}</span><div className="internship-roster-cell"><b>{student.fullName}</b><span>{student.admissionNumber || "No admission no."} · {student.phone || "No phone"}</span></div></div></td><td>{student.centre || "—"}</td><td><div className="internship-roster-cell"><b>{student.course || "Course not set"}</b><span>{student.batch || "No batch"}</span></div></td><td><div className="internship-roster-cell"><b>{assignment?.facilityName || "—"}</b><span>{assignment?.facilityLocation || "Location not provided"}</span></div></td><td>{assignment?.departmentRotation || "—"}</td><td><div className="internship-roster-cell"><b>{assignment?.supervisorName || "Not provided"}</b><span>{assignment?.supervisorContact || assignment?.supervisorEmail || "No contact"}</span></div></td><td><div className="internship-roster-cell"><b>{assignment?.startDate ? formatDate(assignment.startDate) : "—"} – {assignment?.expectedEndDate ? formatDate(assignment.expectedEndDate) : "—"}</b><span>{assignment?.actualEndDate ? `Ended ${formatDate(assignment.actualEndDate)}` : `${assignment?.durationValue || "—"} ${assignment?.durationUnit || "months"}`}</span></div></td><td><span className={`internship-roster-status ${stateClass}`}>{assignment?.status || "Assigned"}</span></td><td><div className="internship-roster-actions"><button type="button" className="action-icon-btn" title="View internship details" aria-label={`View ${student.fullName} internship details`} onClick={() => { setSelectedInternshipStudent(student); setEditingInternship(false); }}><Eye size={14} /></button>{canEditInternships && <button type="button" className="action-icon-btn action-icon-primary" title="Edit internship assignment" aria-label={`Edit ${student.fullName} internship assignment`} onClick={() => { setSelectedInternshipStudent(student); setEditingInternship(true); }}><Pencil size={14} /></button>}</div></td></tr>; })}{!rosterLoading && !rosterStudents.length && <tr><td colSpan={9}><div className="empty-state"><h4>{rosterSearch ? "No internship students match" : "No internship students assigned"}</h4><p>{rosterSearch ? "Try another name, admission number, batch, or hospital." : "Students will appear here when an internship is assigned."}</p></div></td></tr>}</tbody></table></div>
           <Pager meta={rosterMeta} label="internship students" onPage={onRosterPage} />
         </div>
@@ -8806,12 +8883,15 @@ function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, ro
       {internshipTab === "logs" && <div className="card internship-monitor-card">
         <div className="card-head">
           <div><h3>Internship monitoring</h3><div className="sub">{completedToday} completed today</div></div>
-          <span className="badge badge-blue">{filteredRows.length} records</span>
+          <div className="internship-roster-head-actions"><span className="badge badge-blue">{attendanceMeta?.total ?? filteredRows.length} records</span><button type="button" className="btn btn-ghost btn-sm" disabled={attendanceLoading} onClick={() => setAttendanceReload((value) => value + 1)}><RefreshCw size={14} className={attendanceLoading ? "spin-icon" : ""} />Refresh</button></div>
         </div>
         <div className="card-body internship-monitor-body">
           <div className="filter-bar internship-filter-bar">
-            <div className="fbtn internship-search-field"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search student, batch, hospital..." /></div>
-            <input className="fbtn internship-date-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            <div className="fbtn internship-search-field"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { setDebouncedQuery(query); setAttendancePage(1); } }} placeholder="Search student, batch, hospital..." aria-label="Search internship attendance" /></div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setDebouncedQuery(query); setAttendancePage(1); }}><Search size={14} />Search</button>
+            <input className="fbtn internship-date-input" type="date" value={date} onChange={(event) => { setDate(event.target.value); setAttendancePage(1); }} aria-label="Filter internship logs by date" />
+            <button type="button" className={`btn btn-sm ${date ? "btn-ghost" : "btn-primary"}`} aria-pressed={!date} onClick={() => { setDate(""); setAttendancePage(1); }}>All dates</button>
+            {!date && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDate(todayKey); setAttendancePage(1); }}>Today</button>}
             <select className="fbtn" value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="all">All logs</option>
               <option value="completed">Completed</option>
@@ -8836,22 +8916,24 @@ function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, ro
                     <td className="internship-gps-status"><span className={`badge ${gps.badge}`}>{gps.label}</span><div className="cell-sub">{gps.detail}</div></td>
                   </tr>
                 ))}
-                {!filteredRows.length && <tr><td colSpan={8}><div className="empty-state"><h4>No internship logs found</h4><p>Logs will appear here after students start internship attendance.</p></div></td></tr>}
+                {!filteredRows.length && <tr><td colSpan={8}><div className="empty-state"><h4>{attendanceLoading ? "Loading internship logs…" : attendanceError ? "Could not load internship logs" : "No internship logs found"}</h4><p>{attendanceLoading ? "Fetching attendance records." : attendanceError || "Try another date or search term."}</p></div></td></tr>}
               </tbody>
             </table>
           </div>
+          <Pager meta={attendanceMeta} label="internship logs" onPage={setAttendancePage} />
         </div>
       </div>}
       {internshipTab === "logbook" && <div className="card internship-logbook-card">
         <div className="card-head">
           <div><h3>Logbook review</h3><div className="sub">{user?.role?.includes("teacher") ? "Assigned students only" : "Student internship entries"}</div></div>
-          <div className="segmented tiny">
-            <button type="button" className={logbookStatus === "pending" ? "active" : ""} onClick={() => setLogbookStatus("pending")}>Pending</button>
-            <button type="button" className={logbookStatus === "verified" ? "active" : ""} onClick={() => setLogbookStatus("verified")}>Verified</button>
-            <button type="button" className={logbookStatus === "all" ? "active" : ""} onClick={() => setLogbookStatus("all")}>All</button>
-          </div>
         </div>
         <div className="card-body internship-logbook-list">
+          <div className="filter-bar internship-filter-bar internship-logbook-toolbar">
+            <div className="fbtn internship-search-field"><Search size={14} /><input value={logbookSearch} onChange={(event) => setLogbookSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { setDebouncedLogbookSearch(logbookSearch); setLogbookPage(1); } }} placeholder="Search student, batch, hospital..." aria-label="Search logbook entries" /></div><button type="button" className="btn btn-primary btn-sm" onClick={() => { setDebouncedLogbookSearch(logbookSearch); setLogbookPage(1); }}><Search size={14} />Search</button><div className="segmented tiny internship-logbook-status">
+            <button type="button" className={logbookStatus === "pending" ? "active" : ""} onClick={() => { setLogbookStatus("pending"); setLogbookPage(1); }}>Pending</button>
+            <button type="button" className={logbookStatus === "verified" ? "active" : ""} onClick={() => { setLogbookStatus("verified"); setLogbookPage(1); }}>Verified</button>
+            <button type="button" className={logbookStatus === "all" ? "active" : ""} onClick={() => { setLogbookStatus("all"); setLogbookPage(1); }}>All</button>
+          </div><button type="button" className="btn btn-ghost btn-sm" disabled={logbookLoading} onClick={() => setLogbookReload((value) => value + 1)}><RefreshCw size={14} className={logbookLoading ? "spin-icon" : ""} />Refresh</button></div>
           {filteredLogbooks.map(({ student, entry }) => (
             <article className="internship-logbook-item" key={`${student._id}-${entry._id}`}>
               <div className="lead-name-cell internship-student-cell">
@@ -8876,7 +8958,8 @@ function InternshipPanel({ students, rosterStudents, rosterMeta, rosterTotal, ro
               </div>
             </article>
           ))}
-          {!filteredLogbooks.length && <div className="empty-state"><h4>No logbook entries found</h4><p>Student logbook entries will appear here after internship starts.</p></div>}
+          {!filteredLogbooks.length && <div className="empty-state"><h4>{logbookLoading ? "Loading logbook entries…" : logbookError ? "Could not load logbook entries" : "No logbook entries found"}</h4><p>{logbookLoading ? "Fetching entries directly from internship records." : logbookError || "Try another search or review status."}</p></div>}
+          <Pager meta={logbookMeta} label="logbook entries" onPage={setLogbookPage} />
         </div>
       </div>}
       {selectedInternshipStudent && (() => {
