@@ -1,7 +1,16 @@
 import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
-import { Bell, BookOpen, CalendarDays, Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, Eye, EyeOff, FileText, IndianRupee, LayoutDashboard, Lightbulb, LogOut, MessageSquareText, NotebookPen, Star, Stethoscope, UserRound, X } from "lucide-react";
+import { Bell, BookOpen, CalendarDays, Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, Eye, EyeOff, FileText, IndianRupee, LayoutDashboard, Lightbulb, LogOut, Menu, MessageSquareText, NotebookPen, Phone, ScanFace, ShieldCheck, Sparkles, Star, Stethoscope, UserRound, X } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { Toaster, toast } from "sonner";
+import { AnimatePresence, motion } from "motion/react";
+import { StudentLmsDashboard } from "./StudentLmsDashboard";
+import { StudentLmsTimetable } from "./StudentLmsTimetable";
+import { StudentLmsAttendance } from "./StudentLmsAttendance";
+import { StudentLmsProgress } from "./StudentLmsProgress";
+import { StudentLmsNotes } from "./StudentLmsNotes";
+import { StudentLmsFeedback } from "./StudentLmsFeedback";
+import { StudentLmsLogbook } from "./StudentLmsLogbook";
+import { StudentLmsSidebar } from "./StudentLmsSidebar";
 
 const API_BASE_URL = import.meta.env.PROD
   ? ((import.meta.env.VITE_PROD_API_BASE_URL as string | undefined) || "")
@@ -457,6 +466,7 @@ export default function StudentLms() {
   const [loading, setLoading] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationTab, setNotificationTab] = useState<"unread" | "all">("unread");
   const [notificationStore, setNotificationStore] = useState<NotificationStore>({ read: [], dismissed: [] });
@@ -534,19 +544,90 @@ export default function StudentLms() {
     return (
       <>
         <Toaster richColors position="top-right" />
-        <main className="slms-page slms-login-page">
-          <StudentLmsStyles />
-          <form className="slms-login-card" onSubmit={login}>
-            <div className="slms-brand">
-              <div className="brand-mark"><img src="/imed-logo.svg" alt="iMED Academy" /></div>
-              <div className="brand-text"><b>iMED Academy</b></div>
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4 sm:p-6">
+          <div className="grid w-full max-w-[900px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:grid-cols-12">
+            {/* Left Editorial Brand Panel */}
+            <div className="hidden flex-col justify-between bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-9 text-white lg:col-span-5 lg:flex">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1.5">
+                  <img src="/imed-logo.svg" alt="iMED Academy" className="h-full w-full object-contain" />
+                </div>
+                <span className="text-sm font-bold tracking-tight text-white">iMED Academy</span>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-indigo-300">Student LMS</p>
+                <h2 className="text-2xl font-bold leading-snug tracking-tight text-white">
+                  Your classroom, schedule, and clinical logbook.
+                </h2>
+                <p className="text-xs leading-relaxed text-slate-300">
+                  Access live batch timetables, attendance records, study materials, and daily hospital duty check-ins.
+                </p>
+              </div>
+
+              <div className="border-t border-white/10 pt-5 text-[11px] text-slate-400">
+                iMED Academy · Healthcare Skill Education
+              </div>
             </div>
-            <h1>Sign in to your classroom</h1>
-            <p>Use your admission number and registered phone number.</p>
-            <label>Admission number or email<input name="identifier" required placeholder="IMED-2026-0001" /></label>
-            <label>Registered phone<input name="phone" required inputMode="tel" placeholder="10 digit mobile number" /></label>
-            <button disabled={loading}>{loading ? "Signing in..." : "Sign in"}</button>
-          </form>
+
+            {/* Right Clean Sign-In Form */}
+            <form onSubmit={login} className="flex flex-col justify-center p-6 sm:p-10 lg:col-span-7">
+              <div className="mb-6 flex items-center gap-2.5 lg:hidden">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-1">
+                  <img src="/imed-logo.svg" alt="iMED Academy" className="h-full w-full object-contain" />
+                </div>
+                <span className="text-sm font-bold text-slate-900">iMED Academy</span>
+              </div>
+
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Sign in to your account
+              </h1>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Enter your admission number and registered mobile number.
+              </p>
+
+              <div className="mt-6 space-y-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Admission number or email</span>
+                  <div className="relative">
+                    <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      name="identifier"
+                      required
+                      placeholder="IMED-2026-0001"
+                      className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15"
+                    />
+                  </div>
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700">Registered phone</span>
+                  <div className="relative">
+                    <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      name="phone"
+                      required
+                      inputMode="tel"
+                      placeholder="10 digit mobile number"
+                      className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15"
+                    />
+                  </div>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#4f6bff] text-sm font-semibold text-white transition hover:bg-[#3b55e6] active:scale-[0.99] disabled:opacity-60"
+              >
+                {loading ? "Signing in..." : "Sign in"}
+              </button>
+
+              <p className="mt-5 text-center text-[11.5px] text-slate-400">
+                Need help? Contact your batch coordinator for LMS access.
+              </p>
+            </form>
+          </div>
         </main>
       </>
     );
@@ -604,92 +685,321 @@ export default function StudentLms() {
   return (
     <>
       <Toaster richColors position="top-right" />
-      <main className="slms-page">
+      <main className={`slms-page ${sidebarCollapsed ? "slms-sidebar-collapsed" : ""}`}>
       <StudentLmsStyles />
       {sidebarOpen && <button type="button" className="slms-sidebar-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`slms-sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="slms-brand">
-          <div className="brand-mark"><img src="/imed-logo.svg" alt="iMED Academy" /></div>
-          <div className="brand-text"><b>iMED Academy</b></div>
-          <button type="button" className="slms-sidebar-close" aria-label="Close menu" onClick={() => setSidebarOpen(false)}><X size={17} /></button>
-        </div>
-        <nav className="slms-nav-groups">
-          <div className="slms-nav-group"><p>Overview</p><button className={tab === "dashboard" ? "active" : ""} onClick={() => changeTab("dashboard")}><LayoutDashboard size={17} /> Dashboard</button></div>
-          <div className="slms-nav-group"><p>Classroom</p><button className={tab === "timetable" ? "active" : ""} onClick={() => changeTab("timetable")}><CalendarDays size={17} /> Timetable</button><button className={tab === "attendance" ? "active" : ""} onClick={() => changeTab("attendance")}><CheckCircle2 size={17} /> Attendance</button><button className={tab === "progress" ? "active" : ""} onClick={() => changeTab("progress")}><BookOpen size={17} /> Progress</button><button className={tab === "notes" ? "active" : ""} onClick={() => changeTab("notes")}><NotebookPen size={17} /> Notes{unreadNotesCount > 0 && <em className="slms-nav-badge">{unreadNotesCount > 9 ? "9+" : unreadNotesCount}</em>}</button><button className={tab === "feedback" ? "active" : ""} onClick={() => changeTab("feedback")}><Star size={17} /> Feedback{pendingNps && <em className="slms-nav-badge slms-nav-dot" aria-label="Feedback required" />}</button></div>
-          <div className="slms-nav-group"><p>Internship</p><button className={tab === "internship" ? "active" : ""} onClick={() => changeTab("internship")}><Stethoscope size={17} /> Internship{internshipDuty && internshipDuty.status !== "logbook" && <em className="slms-nav-badge slms-nav-dot" aria-label="Action required" />}</button><button className={tab === "logbook" ? "active" : ""} onClick={() => changeTab("logbook")}><FileText size={17} /> Logbook{internshipDuty?.status === "logbook" && <em className="slms-nav-badge slms-nav-dot" aria-label="Action required" />}</button></div>
-        </nav>
-        <div className="slms-user-card"><span className="slms-avatar"><UserRound size={21} /></span><div><b>{student.fullName}</b><small>Student</small></div><button type="button" title="Logout" onClick={() => setLogoutConfirmOpen(true)}><LogOut size={16} /></button></div>
-      </aside>
+      <StudentLmsSidebar
+        tab={tab}
+        open={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        studentName={student.fullName}
+        batchName={student.batch}
+        attendancePercent={data.summary.attendancePercent}
+        unreadNotesCount={unreadNotesCount}
+        pendingNps={Boolean(pendingNps)}
+        internshipDutyStatus={internshipDuty?.status || null}
+        onSelectTab={changeTab}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onClose={() => setSidebarOpen(false)}
+        onLogout={() => setLogoutConfirmOpen(true)}
+      />
 
       <section className="slms-content">
         <header className="slms-topbar">
           <button type="button" className="slms-mobile-menu" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><span /><span /><span /></button>
-          <div><small>{data.phase}</small><h1>{tab === "dashboard" ? "Dashboard" : tab[0].toUpperCase() + tab.slice(1)}</h1><p>{student.course || "-"} | {student.batch || "Batch not assigned"}</p></div>
+          <div className="slms-topbar-title">
+            <h1>{tab === "dashboard" ? "Dashboard" : tab[0].toUpperCase() + tab.slice(1)}</h1>
+            <span className="slms-batch-text">{student.course || "-"} · {student.batch || "Batch not assigned"}</span>
+          </div>
           <div className="slms-topbar-actions">
+            <div className="slms-topbar-student">
+              <span><UserRound size={16} /></span>
+              <div>
+                <b>{student.fullName}</b>
+                <small>Student</small>
+              </div>
+            </div>
             <div className="slms-notification-wrap">
               <button type="button" className="slms-notification-button" aria-label="Open notifications" onClick={toggleNotifications}>
                 <Bell size={17} />
                 {hasUnseenNotifications && <span>{unreadNotificationCount}</span>}
               </button>
               {notificationsOpen && (
-                <div className="slms-notification-popover">
-                  <div className="slms-notification-head">
-                    <div><b>Notifications</b><p>{activeNotifications.length ? "Classroom and internship updates" : "No alerts right now"}</p></div>
-                    <div className="slms-notification-head-actions">{unreadNotificationCount > 0 && <span>{unreadNotificationCount}</span>}<button type="button" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={15} /></button></div>
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.18 }}
+                  className="fixed left-3 right-3 top-[74px] z-[70] flex max-h-[min(480px,calc(100dvh-94px))] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-[52px] sm:w-[376px]"
+                >
+                  {/* Sticky Header */}
+                  <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <Bell className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <b className="block text-sm font-extrabold text-slate-900">Notifications</b>
+                        <p className="truncate text-[11px] font-medium text-slate-500">
+                          {activeNotifications.length ? "Classroom & internship updates" : "No alerts right now"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {unreadNotificationCount > 0 && (
+                        <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10.5px] font-extrabold text-white">
+                          {unreadNotificationCount}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Close notifications"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-800"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="slms-notification-tabs">
-                    <button type="button" className={notificationTab === "unread" ? "active" : ""} onClick={() => setNotificationTab("unread")}>Unread <span>{unreadNotificationCount}</span></button>
-                    <button type="button" className={notificationTab === "all" ? "active" : ""} onClick={() => setNotificationTab("all")}>All <span>{activeNotifications.length}</span></button>
-                    {unreadNotificationCount > 0 && <button type="button" className="slms-notification-read" onClick={markAllNotificationsRead}>Mark read</button>}
+
+                  {/* Segmented Filter Bar */}
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
+                    <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setNotificationTab("unread")}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition ${
+                          notificationTab === "unread" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Unread
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] font-extrabold text-indigo-600">
+                          {unreadNotificationCount}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNotificationTab("all")}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition ${
+                          notificationTab === "all" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        All
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] font-extrabold text-slate-600">
+                          {activeNotifications.length}
+                        </span>
+                      </button>
+                    </div>
+
+                    {unreadNotificationCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="text-[11px] font-bold text-indigo-600 transition hover:text-indigo-700"
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  {visibleNotifications.length ? visibleNotifications.map((item) => (
-                    <article className={`slms-notification-item ${item.tone}`} key={notificationKey(item)}>
-                      <i />
-                      <div><b>{item.title}</b><p>{item.message}</p><small>{item.meta}</small></div>
-                      <button type="button" className="slms-notification-dismiss" aria-label="Dismiss notification" onClick={() => dismissNotification(item)}><X size={13} /></button>
-                    </article>
-                  )) : <div className="slms-notification-empty">You are all caught up.</div>}
-                </div>
+
+                  {/* Scrollable Notification Feed */}
+                  <div className="flex-1 space-y-1.5 overflow-y-auto p-3 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
+                    {visibleNotifications.length ? (
+                      visibleNotifications.map((item) => {
+                        const toneMap = {
+                          green: "bg-emerald-50 text-emerald-600 ring-emerald-200/70",
+                          amber: "bg-amber-50 text-amber-600 ring-amber-200/70",
+                          red: "bg-rose-50 text-rose-600 ring-rose-200/70",
+                          blue: "bg-indigo-50 text-indigo-600 ring-indigo-200/70",
+                        } as const;
+                        const toneCls = toneMap[item.tone] || toneMap.blue;
+                        return (
+                          <article
+                            key={notificationKey(item)}
+                            className="group relative flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50/50 p-3 pr-9 transition hover:border-indigo-200/80 hover:bg-white"
+                          >
+                            <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${toneCls}`}>
+                              <Bell className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <b className="block truncate text-xs font-extrabold text-slate-900">{item.title}</b>
+                              <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-relaxed text-slate-600">{item.message}</p>
+                              <span className="mt-1 inline-block text-[10.5px] font-semibold text-slate-400">{item.meta}</span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Dismiss notification"
+                              onClick={() => dismissNotification(item)}
+                              className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-500"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </article>
+                        );
+                      })
+                    ) : (
+                      <div className="flex min-h-[120px] flex-col items-center justify-center gap-1.5 text-center">
+                        <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                        <span className="text-xs font-semibold text-slate-500">You are all caught up!</span>
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
               )}
             </div>
           </div>
         </header>
 
-        {tab === "dashboard" && <Dashboard data={data} internshipDuty={internshipDuty} onGoInternship={goToInternshipDuty} />}
-        {tab === "timetable" && <Timetable sessions={data.sessions} />}
-        {tab === "attendance" && <AttendanceView rows={data.attendance} percent={data.summary.attendancePercent} />}
-        {tab === "progress" && <Progress modules={modules} topics={data.topics} practicals={data.practicals} data={data} />}
-        {tab === "notes" && <StudyNotes notes={data.studyNotes || []} token={token} />}
-        {tab === "feedback" && <NpsHistory data={data} />}
+        {tab === "dashboard" && <StudentLmsDashboard data={data} internshipDuty={internshipDuty} onGoInternship={goToInternshipDuty} onNavigateTab={changeTab} />}
+        {tab === "timetable" && <StudentLmsTimetable sessions={data.sessions} />}
+        {tab === "attendance" && <StudentLmsAttendance rows={data.attendance} percent={data.summary.attendancePercent} />}
+        {tab === "progress" && <StudentLmsProgress modules={modules} practicals={data.practicals} summary={data.summary} totalTopicsCount={data.topics.length} />}
+        {tab === "notes" && <StudentLmsNotes notes={data.studyNotes || []} onDownload={(note) => downloadStudentNote(note as StudyNote, token)} formatSize={fileSizeLabel} />}
+        {tab === "feedback" && <StudentLmsFeedback responses={data.npsResponses || []} items={data.nps?.items || []} />}
         {tab === "internship" && <InternshipView data={data} token={token} onDone={() => load()} />}
         {tab === "logbook" && <Logbook data={data} token={token} onDone={() => load()} />}
       </section>
       {logoutConfirmOpen && (
-        <div className="slms-modal-overlay" onClick={() => setLogoutConfirmOpen(false)}>
-          <div className="slms-confirm-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="slms-confirm-head"><h2>Logout</h2><button type="button" onClick={() => setLogoutConfirmOpen(false)}>x</button></div>
-            <div className="slms-confirm-body"><span><LogOut size={18} /></span><p>Are you sure you want to logout from Student LMS?</p></div>
-            <div className="slms-confirm-actions"><button type="button" className="ghost" onClick={() => setLogoutConfirmOpen(false)}>Cancel</button><button type="button" className="danger" onClick={logout}>Logout</button></div>
-          </div>
+        <div
+          className="fixed inset-0 z-[800] flex items-end justify-center bg-slate-950/50 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => setLogoutConfirmOpen(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 70 || info.velocity.y > 350) setLogoutConfirmOpen(false);
+            }}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full touch-none rounded-t-3xl border border-slate-200/90 bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] shadow-2xl sm:max-w-[390px] sm:rounded-2xl sm:p-5"
+          >
+            {/* Mobile Drag Handle */}
+            <div className="mx-auto mb-4 h-1.5 w-12 cursor-grab rounded-full bg-slate-200 active:cursor-grabbing sm:hidden" />
+
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <LogOut className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">Logout</h2>
+                <p className="text-xs text-slate-500">End your current session</p>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Are you sure you want to logout from Student LMS?
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:h-9"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="h-10 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white transition hover:bg-rose-700 active:scale-[0.98] sm:h-9"
+              >
+                Logout
+              </button>
+            </div>
+          </motion.div>
         </div>
       )}
       {showDutyPrompt && internshipDuty && (
-        <div className="slms-modal-overlay" onClick={() => setDutyPromptDismissedKey(internshipDutyKey)}>
-          <div className="slms-duty-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="slms-duty-icon"><Stethoscope size={22} /></div>
-            <div>
-              <small>Required today</small>
-              <h2>{internshipDuty.title}</h2>
-              <p>{internshipDuty.message}</p>
+        <div
+          className="fixed inset-0 z-[850] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setDutyPromptDismissedKey(internshipDutyKey)}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 60 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 60 }}
+            transition={{ type: "spring", damping: 28, stiffness: 320 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 200 }}
+            dragElastic={{ top: 0, bottom: 0.4 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 70 || info.velocity.y > 300) {
+                setDutyPromptDismissedKey(internshipDutyKey);
+              }
+            }}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full touch-none rounded-t-3xl border border-slate-200/80 bg-white p-5 pb-7 shadow-2xl sm:max-w-[400px] sm:rounded-2xl sm:p-6"
+          >
+            {/* Mobile Drag Handle */}
+            <div className="mx-auto mb-4 h-1.5 w-12 cursor-grab rounded-full bg-slate-200 active:cursor-grabbing sm:hidden" />
+
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70">
+                <Stethoscope className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-[10.5px] font-extrabold uppercase tracking-wider text-[#4f6bff]">
+                  Required today
+                </span>
+                <h2 className="mt-1 text-base font-extrabold leading-snug text-slate-900 sm:text-lg">
+                  {internshipDuty.title}
+                </h2>
+              </div>
             </div>
-            <div className="slms-duty-actions">
-              <button type="button" className="ghost" onClick={() => setDutyPromptDismissedKey(internshipDutyKey)}>Later</button>
-              <button type="button" onClick={goToInternshipDuty}>{internshipDuty.cta}</button>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm">
+              {internshipDuty.message}
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setDutyPromptDismissedKey(internshipDutyKey)}
+                className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:h-10"
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                onClick={goToInternshipDuty}
+                className="h-11 rounded-xl bg-[#4f6bff] px-4 text-xs font-extrabold text-white transition hover:bg-[#3b55e6] active:scale-[0.98] sm:h-10"
+              >
+                {internshipDuty.cta}
+              </button>
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
       {pendingNps && <NpsSurveyModal item={pendingNps} token={token} onDone={() => load()} />}
+      <nav className="slms-mobile-bottom-nav" aria-label="Mobile navigation">
+        <button type="button" className={tab === "dashboard" ? "active" : ""} onClick={() => changeTab("dashboard")}>
+          <LayoutDashboard size={19} />
+          <span>Home</span>
+        </button>
+        <button type="button" className={tab === "timetable" ? "active" : ""} onClick={() => changeTab("timetable")}>
+          <CalendarDays size={19} />
+          <span>Timetable</span>
+        </button>
+        <button type="button" className={tab === "attendance" ? "active" : ""} onClick={() => changeTab("attendance")}>
+          <CheckCircle2 size={19} />
+          <span>Attendance</span>
+        </button>
+        <button type="button" className={tab === "internship" ? "active" : ""} onClick={() => changeTab("internship")}>
+          <span className="slms-mobile-nav-icon">
+            <Stethoscope size={19} />
+            {internshipDuty && internshipDuty.status !== "logbook" && <i />}
+          </span>
+          <span>Internship</span>
+        </button>
+        <button type="button" className={sidebarOpen ? "active" : ""} onClick={() => setSidebarOpen(true)}>
+          <Menu size={19} />
+          <span>More</span>
+        </button>
+      </nav>
       </main>
     </>
   );
@@ -824,12 +1134,16 @@ function npsAttributesForTouchpoint(touchpoint: NpsTouchpoint) {
 }
 
 function NpsSurveyModal({ item, token, onDone }: { item: NpsEligibilityItem; token: string; onDone: () => void }) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [score, setScore] = useState<number | null>(null);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [openFeedback, setOpenFeedback] = useState("");
   const [saving, setSaving] = useState(false);
   const attributes = npsAttributesForTouchpoint(item.touchpoint);
-  const complete = score !== null && attributes.every((field) => ratings[field]);
+  const completedRatingsCount = attributes.filter((field) => Boolean(ratings[field])).length;
+  const step2Complete = completedRatingsCount === attributes.length;
+  const complete = score !== null && step2Complete;
+
   const submit = async () => {
     if (!complete) return toast.error("Choose score and all star ratings");
     setSaving(true);
@@ -847,29 +1161,238 @@ function NpsSurveyModal({ item, token, onDone }: { item: NpsEligibilityItem; tok
       setSaving(false);
     }
   };
+
+  const sentiment =
+    score === null
+      ? { label: "Select a score", cls: "bg-slate-100 text-slate-600" }
+      : score <= 6
+        ? { label: "Needs improvement", cls: "bg-rose-50 text-rose-700 ring-1 ring-rose-200" }
+        : score <= 8
+          ? { label: "Good experience", cls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" }
+          : { label: "Loved it!", cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
+
   return (
-    <div className="slms-modal-overlay slms-nps-overlay">
-      <section className="slms-nps-modal" role="dialog" aria-modal="true">
-        <div className="slms-nps-head">
-          <div>
-            <small>Required feedback</small>
-            <h2>{item.label}</h2>
-            <p>How likely are you to recommend iMED Academy to a friend or colleague?</p>
+    <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+      <motion.section
+        initial={{ opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.22, ease: "easeOut" }}
+        role="dialog"
+        aria-modal="true"
+        className="flex max-h-[calc(100dvh-16px)] w-full max-w-[560px] flex-col overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white shadow-2xl sm:rounded-3xl"
+      >
+        {/* Top Progress Header */}
+        <div className="border-b border-slate-100 px-5 pb-4 pt-5 sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-600">
+              Step {step} of 3
+            </span>
+            <span className="text-xs font-bold text-slate-400">{item.label}</span>
           </div>
-          <span>{score === null ? "0-10" : `${score}/10`}</span>
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <motion.div
+              className="h-full rounded-full bg-[#4f6bff]"
+              initial={false}
+              animate={{ width: `${(step / 3) * 100}%` }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+            />
+          </div>
         </div>
-        <div className="slms-nps-score-wrap">
-          <div className="slms-nps-score-grid">{Array.from({ length: 11 }, (_, value) => <button key={value} type="button" className={`${score === value ? "active" : ""} ${value <= 6 ? "low" : value <= 8 ? "mid" : "high"}`} onClick={() => setScore(value)}>{value}</button>)}</div>
-          <div className="slms-nps-scale"><span>Needs improvement</span><span>Excellent</span></div>
+
+        {/* Step Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
+          {step === 1 && (
+            <motion.div
+              key="nps-step-1"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-5"
+            >
+              <div>
+                <h2 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+                  How likely are you to recommend iMED Academy?
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                  Tap a number from 0 (not likely) to 10 (extremely likely).
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${sentiment.cls}`}>
+                  {sentiment.label}
+                </span>
+                <span className="text-lg font-black text-slate-900">{score === null ? "– / 10" : `${score} / 10`}</span>
+              </div>
+
+              <div className="grid grid-cols-6 gap-2 sm:grid-cols-11 sm:gap-1.5">
+                {Array.from({ length: 11 }, (_, value) => {
+                  const active = score === value;
+                  const activeTone =
+                    value <= 6
+                      ? "border-rose-500 bg-rose-500 text-white shadow-sm"
+                      : value <= 8
+                        ? "border-amber-500 bg-amber-500 text-white shadow-sm"
+                        : "border-emerald-500 bg-emerald-500 text-white shadow-sm";
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setScore(value)}
+                      className={`h-11 rounded-xl border text-sm font-extrabold transition active:scale-95 ${
+                        active
+                          ? activeTone
+                          : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-[#4f6bff] hover:bg-indigo-50/60"
+                      }`}
+                    >
+                      {value}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                <span>Needs improvement</span>
+                <span>Excellent</span>
+              </div>
+            </motion.div>
+          )}
+
+          {step === 2 && (
+            <motion.div
+              key="nps-step-2"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">Rate your experience</h2>
+                  <p className="mt-1 text-xs text-slate-500 sm:text-sm">Tap stars for each area below.</p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    step2Complete ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"
+                  }`}
+                >
+                  {completedRatingsCount}/{attributes.length}
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {attributes.map((field) => {
+                  const label = npsAttributeLabel(field, item.touchpoint);
+                  const current = ratings[field] || 0;
+                  return (
+                    <div
+                      key={field}
+                      className="flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <span className="text-xs font-bold text-slate-800 sm:text-[13px]">{label}</span>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => {
+                          const filled = star <= current;
+                          return (
+                            <button
+                              key={star}
+                              type="button"
+                              aria-label={`${label} ${star} star`}
+                              onClick={() => setRatings({ ...ratings, [field]: star })}
+                              className={`flex h-9 w-9 items-center justify-center rounded-xl transition active:scale-90 ${
+                                filled
+                                  ? "bg-amber-100 text-amber-500 ring-1 ring-amber-300/70"
+                                  : "bg-white text-slate-300 ring-1 ring-slate-200/80 hover:text-amber-400"
+                              }`}
+                            >
+                              <Star className="h-4 w-4 fill-current" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+
+          {step === 3 && (
+            <motion.div
+              key="nps-step-3"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-4"
+            >
+              <div>
+                <h2 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">Anything else to share?</h2>
+                <p className="mt-1 text-xs text-slate-500 sm:text-sm">{npsOpenPrompt(score)}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs">
+                <span className="rounded-full bg-white px-2.5 py-1 font-extrabold text-slate-900 ring-1 ring-slate-200">
+                  NPS: {score}/10
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">
+                  {attributes.length}/{attributes.length} areas rated
+                </span>
+              </div>
+
+              <label className="block space-y-1.5">
+                <div className="flex justify-end">
+                  <span className="text-[11px] font-semibold text-slate-400">{openFeedback.length}/500</span>
+                </div>
+                <textarea
+                  maxLength={500}
+                  value={openFeedback}
+                  onChange={(event) => setOpenFeedback(event.target.value)}
+                  placeholder="Write your thoughts here (optional)..."
+                  rows={4}
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm font-medium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#4f6bff] focus:bg-white focus:ring-2 focus:ring-[#4f6bff]/15"
+                />
+              </label>
+            </motion.div>
+          )}
         </div>
-        <div className="slms-nps-section-title"><b>Rate your experience</b><span>{Object.keys(ratings).length}/{attributes.length} completed</span></div>
-        <div className="slms-nps-stars">{attributes.map((field) => {
-          const label = npsAttributeLabel(field, item.touchpoint);
-          return <div key={field}><span>{label}</span><div>{[1, 2, 3, 4, 5].map((star) => <button key={star} type="button" aria-label={`${label} ${star} star`} className={star <= (ratings[field] || 0) ? "active" : ""} onClick={() => setRatings({ ...ratings, [field]: star })}><Star size={18} fill="currentColor" /></button>)}</div></div>;
-        })}</div>
-        <label className="slms-nps-text"><span>{npsOpenPrompt(score)}<b>{openFeedback.length}/500</b></span><textarea maxLength={500} value={openFeedback} onChange={(event) => setOpenFeedback(event.target.value)} placeholder="Optional feedback" /></label>
-        <div className="slms-nps-actions"><button type="button" className="slms-nps-submit" disabled={!complete || saving} onClick={submit}>{saving ? "Submitting..." : "Submit feedback"}</button></div>
-      </section>
+
+        {/* Sticky Wizard Footer */}
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] sm:px-6">
+          {step > 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Back
+            </button>
+          ) : (
+            <div />
+          )}
+
+          {step < 3 ? (
+            <button
+              type="button"
+              disabled={(step === 1 && score === null) || (step === 2 && !step2Complete)}
+              onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#4f6bff] px-6 text-sm font-bold text-white transition hover:bg-[#3b55e6] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-initial"
+            >
+              Continue
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!complete || saving}
+              onClick={submit}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#4f6bff] px-6 text-sm font-bold text-white transition hover:bg-[#3b55e6] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-initial"
+            >
+              {saving ? "Submitting..." : "Submit feedback"}
+            </button>
+          )}
+        </div>
+      </motion.section>
     </div>
   );
 }
@@ -1194,6 +1717,28 @@ function InternshipView({ data, token, onDone }: { data: LmsData; token: string;
   const elapsedSeconds = todayLog?.loginAt
     ? ((todayLog.logoutAt ? new Date(todayLog.logoutAt).getTime() : tick) - new Date(todayLog.loginAt).getTime()) / 1000
     : 0;
+  const dutyStartStr = data.internship?.dutyStartTime || "09:00";
+  const dutyEndStr = data.internship?.dutyEndTime || "17:00";
+  const [startH, startM] = dutyStartStr.split(":").map(Number);
+  const [endH, endM] = dutyEndStr.split(":").map(Number);
+  const shiftStartDate = new Date();
+  shiftStartDate.setHours(Number.isFinite(startH) ? startH : 9, Number.isFinite(startM) ? startM : 0, 0, 0);
+  const shiftEndDate = new Date();
+  shiftEndDate.setHours(Number.isFinite(endH) ? endH : 17, Number.isFinite(endM) ? endM : 0, 0, 0);
+  if (shiftEndDate.getTime() <= shiftStartDate.getTime()) {
+    shiftEndDate.setDate(shiftEndDate.getDate() + 1);
+  }
+  const shiftEndMs = shiftEndDate.getTime();
+  const loginMs = todayLog?.loginAt ? new Date(todayLog.loginAt).getTime() : shiftStartDate.getTime();
+  const shiftTotalMs = Math.max(1, shiftEndMs - loginMs);
+  const remainingToLogoutSec = isLoggedIn ? Math.max(0, Math.floor((shiftEndMs - tick) / 1000)) : 0;
+  const shiftProgressPct = isCompleted
+    ? 100
+    : isLoggedIn
+      ? tick >= shiftEndMs
+        ? 100
+        : Math.min(100, Math.max(2, Math.round(((tick - loginMs) / shiftTotalMs) * 100)))
+      : 0;
   const logsPerPage = 10;
   const totalLogCount = Number(logMeta.total ?? data.internshipLogs.length);
   const totalLogPages = Math.max(1, Number(logMeta.pages ?? logMeta.totalPages ?? Math.ceil(totalLogCount / logsPerPage)));
@@ -1237,7 +1782,7 @@ function InternshipView({ data, token, onDone }: { data: LmsData; token: string;
         }
       });
     return () => { cancelled = true; };
-  }, [token, data.internship?._id, data.internshipLogs.length, currentLogPage]);
+  }, [token, data.internship?._id, data.internshipLogs.length, todayLog?.loginAt, todayLog?.logoutAt, currentLogPage]);
 
   useEffect(() => {
     if (videoRef.current && cameraStream) {
@@ -1295,11 +1840,17 @@ function InternshipView({ data, token, onDone }: { data: LmsData; token: string;
     formData.set("date", todayKey);
     formData.set("type", pendingType);
     setBusy(pendingType);
+    setCameraError("");
     try {
       const gps = await getOptionalLocation();
       if (gps) formData.set("gps", gps);
       await api("/api/student/internship/log", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData });
-      onDone();
+      toast.success(pendingType === "login" ? "Checked in for duty!" : "Checked out from duty!");
+      await onDone();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to save internship selfie.";
+      setCameraError(message);
+      toast.error(message);
     } finally {
       setBusy("");
     }
@@ -1416,122 +1967,527 @@ function InternshipView({ data, token, onDone }: { data: LmsData; token: string;
       </div>
     </section>
   );
+  const totalHoursLogged = Number(data.internshipLogs.reduce((sum, l) => sum + Number(l.hours || 0), 0).toFixed(1));
+  const submittedLogbooksCount = data.internshipLogs.filter((l) => Boolean(logbooksByDate.get(dateInputKey(l.date)))).length;
+  const startMs = new Date(data.internship.startDate).getTime();
+  const endMs = new Date(data.internship.expectedEndDate).getTime();
+  const durationPct =
+    Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+      ? Math.max(0, Math.min(100, Math.round(((Date.now() - startMs) / (endMs - startMs)) * 100)))
+      : 0;
+  const scheduleLabel = data.internship.workDays?.length
+    ? data.internship.workDays
+        .slice()
+        .sort((a, b) => (a + 6) % 7 - (b + 6) % 7)
+        .map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day])
+        .join(", ")
+    : "Flexible days";
+  const dutyTimeLabel =
+    data.internship.dutyStartTime && data.internship.dutyEndTime
+      ? `${data.internship.dutyStartTime}–${data.internship.dutyEndTime}`
+      : "Flexible shift";
+  const ringR = 26;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC - (durationPct / 100) * ringC;
+
   return (
-    <div className="slms-internship-page">
-      <section className="slms-card slms-internship-home">
-        <div>
-          <small>Internship home</small>
-          <h2>{data.internship.facilityName}</h2>
-          <p>{data.internship.facilityLocation || "Hospital posting"}</p>
-        </div>
-        <StatusPill value={data.internship.status} />
-        <div className="slms-internship-facts">
-          <div><span>Supervisor</span><b>{data.internship.supervisorName || "-"}</b></div>
-          <div><span>Supervisor email</span><b>{data.internship.supervisorEmail || "-"}</b></div>
-          <div><span>Duration</span><b>{formatDate(data.internship.startDate)} to {formatDate(data.internship.expectedEndDate)}</b></div>
-          <div className="slms-internship-duty-fact"><span>Expected duty schedule</span><b>{data.internship.workDays?.length ? data.internship.workDays.slice().sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(", ") : "Not set"}</b><b>{data.internship.dutyStartTime && data.internship.dutyEndTime ? `${data.internship.dutyStartTime}–${data.internship.dutyEndTime}` : "Duty time not set"}</b><small>Grace period: {data.internship.graceMinutes ?? 60} minutes after shift end before a missed check-in is marked absent.</small></div>
-          <div><span>Department</span><b>{data.internship.departmentRotation || "General posting"}</b></div>
-        </div>
-      </section>
+    <div className="w-full min-w-0 space-y-4 sm:space-y-5">
+      {/* 1. Full-Width Clinical Shift Command Bar */}
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28 }}
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 p-4 text-white shadow-xl shadow-indigo-950/15 sm:p-6"
+      >
+        <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-indigo-500/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/4 h-44 w-44 rounded-full bg-emerald-400/15 blur-3xl" />
 
-      <section className="slms-card slms-daily-log-card">
-        <div className="slms-card-head compact">
-          <div>
-            <h2>Daily internship attendance</h2>
-            <p>One selfie starts and ends your hospital duty timer</p>
-          </div>
-        </div>
-        <div className="slms-one-check">
-          {cameraError && <div className="slms-camera-error">{cameraError}</div>}
-          <button className={isLoggedIn ? "running" : isCompleted ? "complete" : ""} type="button" disabled={Boolean(busy) || isCompleted} onClick={openSelfieCapture}>
-            <Camera size={19} />
-            <span>
-              <b className={isCompleted ? "done" : ""}>
-                {busy && busy !== "logbook" ? "Saving..." : isCompleted ? (
-                  <>
-                    <span>Attendance done</span>
-                    <strong>{formatRunningTime(elapsedSeconds)}</strong>
-                  </>
-                ) : isLoggedIn ? formatRunningTime(elapsedSeconds) : "Log In"}
-              </b>
-              {!isCompleted && <small>{isLoggedIn ? "Tap to Log Out with selfie" : "Tap to take selfie and start"}</small>}
-            </span>
-          </button>
-          <p>{isLoggedIn ? `Logged in at ${formatDateTime(todayLog?.loginAt)}` : isCompleted ? `Logged out at ${formatDateTime(todayLog?.logoutAt)}` : "Selfie is mandatory for internship attendance."}</p>
-        </div>
-      </section>
-      {isDayComplete && (
-        <section className="slms-card slms-day-complete-card">
-          <CheckCircle2 size={18} />
-          <div><b>Today&apos;s internship day is complete</b><p>Attendance and logbook are submitted for faculty review.</p></div>
-        </section>
-      )}
-      {cameraOpen && (
-        <div className="slms-modal-overlay slms-camera-overlay" onClick={closeCamera}>
-          <div className="slms-camera-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="slms-camera-head">
-              <div>
-                <h2>{pendingType === "login" ? "Log In selfie" : "Log Out selfie"}</h2>
-                <p>Keep your face clear and capture a live photo.</p>
-              </div>
-              <button type="button" onClick={closeCamera}><X size={17} /></button>
+        <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-indigo-200 ring-1 ring-white/15">
+                <Stethoscope className="h-3.5 w-3.5 text-emerald-300" />
+                Clinical Internship
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 text-[11px] font-bold text-emerald-200 ring-1 ring-emerald-300/30">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                {data.internship.status}
+              </span>
             </div>
-            <div className="slms-camera-preview">
-              <video ref={videoRef} playsInline muted />
-              <div className={`slms-face-guide ${faceDetected ? "detected" : ""}`}>
-                <span />
-              </div>
-              <div className={`slms-face-status ${faceDetected ? "detected" : ""}`}>
-                <i />
-                {faceDetected ? "Face ready - auto capturing" : faceDetectorReady ? "Place your face inside the circle" : "Checking camera"}
-              </div>
-              <canvas ref={canvasRef} />
-            </div>
-            <div className="slms-camera-actions">
-              <button type="button" className="primary" disabled={Boolean(busy) || !faceDetected} onClick={() => captureSelfie()}><Camera size={16} /> Capture & {pendingType === "login" ? "Log In" : "Log Out"}</button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      <section className="slms-card slms-internship-logs-card">
-        <div className="slms-card-head compact">
-          <div>
-            <h2>Recent internship logs</h2>
-            <p>Daily check-in and check-out history</p>
+            <h2 className="mt-3 text-xl font-black tracking-tight text-white sm:text-3xl">
+              {data.internship.facilityName}
+            </h2>
+            <p className="mt-1 text-xs font-medium text-slate-300 sm:text-sm">
+              {data.internship.facilityLocation || "Hospital posting"} · {data.internship.departmentRotation || "General posting"}
+            </p>
+            {cameraError && <div className="mt-3 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/30">{cameraError}</div>}
           </div>
-          <div className="slms-log-head-actions">
-            <span className="slms-mini-chip">{totalLogCount} logs</span>
-            {data.internshipLogs.length > 0 && <button type="button" onClick={() => setLogsCalendarOpen(true)}><CalendarDays size={15} /> View calendar</button>}
-          </div>
-        </div>
-        <div className="slms-internship-log-list">
-          {recentLogs.map((log) => (
-            <article className="slms-internship-log-item" key={log._id}>
-              <span><Clock size={16} /></span>
-              <div>
-                <b>{formatDate(log.date)}</b>
-                <p>In {formatDateTime(log.loginAt)} | Out {formatDateTime(log.logoutAt)}{logbooksByDate.get(dateInputKey(log.date)) ? " | Logbook submitted" : " | Logbook pending"}</p>
+
+          {/* Integrated Selfie Shift Action CTA */}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center lg:shrink-0">
+            <button
+              type="button"
+              disabled={Boolean(busy) || isCompleted}
+              onClick={openSelfieCapture}
+              className={`group relative flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-white transition-all duration-200 active:scale-[0.98] disabled:opacity-95 sm:w-auto sm:gap-4 sm:px-5 sm:py-3.5 ${
+                isCompleted
+                  ? "cursor-not-allowed bg-emerald-500/15 ring-1 ring-emerald-400/35 backdrop-blur-md"
+                  : isLoggedIn
+                    ? "bg-white/10 ring-1 ring-white/20 backdrop-blur-md hover:bg-white/15"
+                    : "bg-[#4f6bff] shadow-lg shadow-[#4f6bff]/25 ring-1 ring-white/20 hover:bg-[#3b55e6]"
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+                <span
+                  className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 backdrop-blur-sm sm:h-11 sm:w-11 ${
+                    isLoggedIn
+                      ? "bg-[#4f6bff]/30 ring-[#4f6bff]/50"
+                      : "bg-white/15 ring-white/20"
+                  }`}
+                >
+                  <Camera className="h-5 w-5 text-white" />
+                  {!isCompleted && (
+                    <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-indigo-950" />
+                    </span>
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <strong className="block truncate text-sm font-black tracking-tight text-white sm:text-base">
+                    {busy && busy !== "logbook"
+                      ? "Saving..."
+                      : isCompleted
+                        ? `Shift Done · ${formatRunningTime(elapsedSeconds)}`
+                        : isLoggedIn
+                          ? `On Duty · ${formatRunningTime(elapsedSeconds)}`
+                          : "Start Duty"}
+                  </strong>
+                  <span className="block truncate text-[11px] font-medium text-slate-200/90 sm:text-[11.5px]">
+                    {isLoggedIn
+                      ? `In ${formatDateTime(todayLog?.loginAt)} · Tap to Log Out`
+                      : isCompleted
+                        ? `Out ${formatDateTime(todayLog?.logoutAt)}`
+                        : "Tap for live selfie check-in"}
+                  </span>
+                </div>
               </div>
-              <StatusPill value={`${log.hours || 0} hrs`} />
-            </article>
-          ))}
-          {!recentLogs.length && (
-            <div className="slms-internship-log-empty">
-              <CheckCircle2 size={22} />
-              <b>No internship logs yet</b>
-              <p>Your daily check-in records will appear here after your first log in.</p>
-            </div>
-          )}
+              {!isCompleted && (
+                <ChevronRight className="h-5 w-5 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5" />
+              )}
+            </button>
+          </div>
         </div>
-        {totalLogCount > logsPerPage && (
-          <div className="slms-log-pagination">
-            <button type="button" disabled={currentLogPage === 1} onClick={() => setLogPage((page) => Math.max(1, page - 1))}><ChevronLeft size={15} /> Prev</button>
-            <span>Page {currentLogPage} of {totalLogPages}</span>
-            <button type="button" disabled={currentLogPage === totalLogPages} onClick={() => setLogPage((page) => Math.min(totalLogPages, page + 1))}>Next <ChevronRight size={15} /></button>
+
+        {(isLoggedIn || isCompleted) && (
+          <div className="relative z-10 mt-4 border-t border-white/10 pt-3.5 sm:mt-5">
+            <div className="flex flex-col items-start justify-between gap-1 text-xs sm:flex-row sm:items-center sm:gap-2">
+              <span className="inline-flex items-center gap-2 font-medium text-slate-300">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isCompleted ? "bg-emerald-400" : "animate-pulse bg-emerald-400"
+                  }`}
+                />
+                {isCompleted
+                  ? `Shift Complete · Out ${formatDateTime(todayLog?.logoutAt)}`
+                  : `Checked in ${formatDateTime(todayLog?.loginAt)}`}
+              </span>
+
+              <span className="font-bold tabular-nums text-white">
+                {isCompleted
+                  ? "100%"
+                  : remainingToLogoutSec > 0
+                    ? `${formatRunningTime(remainingToLogoutSec)} left to ${dutyEndStr} · ${shiftProgressPct}%`
+                    : "Ready to Log Out · 100%"}
+              </span>
+            </div>
+
+            <div className="relative mt-2.5 h-2 w-full rounded-full bg-white/10">
+              <div
+                className={`relative h-full rounded-full transition-all duration-500 ${
+                  isCompleted
+                    ? "bg-emerald-400"
+                    : "bg-gradient-to-r from-[#4f6bff] via-indigo-400 to-emerald-400"
+                }`}
+                style={{ width: `${shiftProgressPct}%` }}
+              >
+                {!isCompleted && (
+                  <span className="absolute -right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white shadow-[0_0_12px_rgba(99,102,241,0.9)] ring-4 ring-indigo-400/30" />
+                )}
+              </div>
+            </div>
           </div>
         )}
-      </section>
+      </motion.section>
+
+      {/* 2. 4-Card Bento Posting & Metrics Grid */}
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5 xl:grid-cols-4">
+        {/* Card 1: Duration Ring */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.05 }}
+          className="flex min-w-0 items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5"
+        >
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Timeline</span>
+            <div className="mt-1 text-2xl font-black text-slate-900">{durationPct}%</div>
+            <p className="mt-0.5 text-xs font-medium leading-snug text-slate-500">
+              {formatDate(data.internship.startDate)} – {formatDate(data.internship.expectedEndDate)}
+            </p>
+          </div>
+          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r={ringR} fill="none" stroke="#e2e8f0" strokeWidth="6" />
+              <motion.circle
+                cx="32"
+                cy="32"
+                r={ringR}
+                fill="none"
+                stroke="#4f46e5"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={ringC}
+                initial={{ strokeDashoffset: ringC }}
+                animate={{ strokeDashoffset: ringOffset }}
+                transition={{ duration: 0.9, ease: "easeOut" }}
+              />
+            </svg>
+            <span className="absolute text-[11px] font-extrabold text-slate-900">{durationPct}%</span>
+          </div>
+        </motion.div>
+
+        {/* Card 2: Total Hours */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.09 }}
+          className="flex min-w-0 items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5"
+        >
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Hours Logged</span>
+            <div className="mt-1 text-2xl font-black text-slate-900">{totalHoursLogged} hrs</div>
+            <p className="mt-0.5 text-xs font-medium text-slate-500">{data.internshipLogs.length} duty days</p>
+          </div>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <Clock className="h-5 w-5" />
+          </span>
+        </motion.div>
+
+        {/* Card 3: Supervisor */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.13 }}
+          className="flex min-w-0 items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5"
+        >
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Supervisor</span>
+            <div className="mt-1 truncate text-base font-black text-slate-900">{data.internship.supervisorName || "-"}</div>
+            <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+              {data.internship.supervisorEmail || data.internship.departmentRotation || "Clinical Mentor"}
+            </p>
+          </div>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700">
+            {(data.internship.supervisorName || "S").charAt(0).toUpperCase()}
+          </span>
+        </motion.div>
+
+        {/* Card 4: Shift & Grace */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.17 }}
+          className="flex min-w-0 items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5"
+        >
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Duty Schedule</span>
+            <div className="mt-1 truncate text-base font-black text-slate-900">{dutyTimeLabel}</div>
+            <p className="mt-0.5 text-xs font-medium leading-snug text-slate-500">
+              {scheduleLabel} · {data.internship.graceMinutes ?? 60}m grace
+            </p>
+          </div>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <CalendarDays className="h-5 w-5" />
+          </span>
+        </motion.div>
+      </div>
+
+      <AnimatePresence>
+        {cameraOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-[950] flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
+            onClick={closeCamera}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 36, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 28, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 360, damping: 30 }}
+              onClick={(event) => event.stopPropagation()}
+              className="relative flex w-full max-w-[410px] flex-col overflow-hidden rounded-t-[32px] border border-white/15 bg-slate-950 text-white shadow-[0_32px_90px_-12px_rgba(2,6,23,0.85)] sm:rounded-[32px]"
+            >
+              {/* Mobile Drag Handle */}
+              <div className="flex justify-center pt-2.5 sm:hidden">
+                <span className="h-1 w-10 rounded-full bg-white/25" />
+              </div>
+
+              {/* Full-Bleed Biometric Viewfinder */}
+              <div className="relative aspect-[4/5] max-h-[68vh] w-full overflow-hidden bg-slate-900">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="h-full w-full -scale-x-100 object-cover"
+                />
+                <canvas ref={canvasRef} className="hidden" />
+
+                {/* Top & Bottom Studio Gradients */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-slate-950/85 via-slate-950/40 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-slate-950 via-slate-950/65 to-transparent" />
+
+                {/* Floating Top HUD */}
+                <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 backdrop-blur-md">
+                      <ScanFace className="h-4 w-4 text-indigo-300" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
+                        <span className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-200">
+                          {pendingType === "login" ? "Shift Check-In" : "Shift Check-Out"}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs font-bold text-white/90">
+                        {data.internship.facilityName}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={closeCamera}
+                    aria-label="Close camera"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 backdrop-blur-md transition hover:bg-white/20 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Animated Face-ID Reticle */}
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="relative flex h-56 w-56 items-center justify-center sm:h-60 sm:w-60">
+                    {/* Rotating Outer Dashed Ring */}
+                    <motion.svg
+                      viewBox="0 0 240 240"
+                      className="absolute inset-0 h-full w-full"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+                    >
+                      <circle
+                        cx="120"
+                        cy="120"
+                        r="112"
+                        fill="none"
+                        stroke={faceDetected ? "#34d399" : "rgba(255,255,255,0.28)"}
+                        strokeWidth="2"
+                        strokeDasharray="10 10"
+                      />
+                    </motion.svg>
+
+                    {/* Inner Biometric Circle */}
+                    <div
+                      className={`relative h-[86%] w-[86%] overflow-hidden rounded-full border-[3px] transition-all duration-300 ${
+                        faceDetected
+                          ? "scale-[1.03] border-emerald-400 shadow-[0_0_40px_rgba(52,211,153,0.45)]"
+                          : "border-white/75 shadow-[0_0_30px_rgba(15,23,42,0.5)]"
+                      }`}
+                    >
+                      {/* Subtle Scanning Beam when looking for face */}
+                      {!faceDetected && (
+                        <motion.div
+                          initial={{ y: "-10%" }}
+                          animate={{ y: "110%" }}
+                          transition={{ duration: 2.1, repeat: Infinity, ease: "easeInOut" }}
+                          className="h-10 w-full bg-gradient-to-b from-transparent via-indigo-400/25 to-transparent"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Floating Status Pill */}
+                <div className="pointer-events-none absolute inset-x-4 bottom-4 flex flex-col items-center gap-2">
+                  {cameraError && (
+                    <div className="w-full rounded-2xl border border-amber-400/30 bg-amber-950/85 px-3.5 py-2 text-center text-xs font-semibold text-amber-200 backdrop-blur-md">
+                      {cameraError}
+                    </div>
+                  )}
+
+                  <div
+                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold backdrop-blur-md transition-all ${
+                      faceDetected
+                        ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200"
+                        : "border-white/15 bg-slate-950/75 text-slate-100"
+                    }`}
+                  >
+                    {faceDetected ? (
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <span className="h-2 w-2 animate-ping rounded-full bg-amber-400" />
+                    )}
+                    {faceDetected
+                      ? "Face verified · Auto-capturing..."
+                      : faceDetectorReady
+                        ? "Align your face inside the ring"
+                        : "Starting camera..."}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sleek Studio Footer Dock */}
+              <div className="flex items-center gap-2.5 border-t border-white/10 bg-slate-950 px-4 py-4 sm:px-5">
+                <button
+                  type="button"
+                  onClick={closeCamera}
+                  className="h-12 rounded-2xl border border-white/15 bg-white/5 px-4 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busy) || !faceDetected}
+                  onClick={() => captureSelfie()}
+                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#4f6bff] px-5 text-sm font-extrabold text-white shadow-lg shadow-indigo-500/25 transition hover:bg-[#3b55e6] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Camera className="h-4 w-4" />
+                  {busy
+                    ? "Submitting..."
+                    : pendingType === "login"
+                      ? "Capture & Log In"
+                      : "Capture & Log Out"}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 3. Split Workspace: Recent Logs (8 cols) + Today's Shift Checklist (4 cols) */}
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+        <section className="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-slate-900">Recent Internship Logs</h2>
+              <p className="text-xs text-slate-500">Daily check-in and check-out history</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700">
+                {totalLogCount} logs
+              </span>
+              {data.internshipLogs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLogsCalendarOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  View calendar
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-2.5">
+            {recentLogs.map((log) => {
+              const hasLogbook = Boolean(logbooksByDate.get(dateInputKey(log.date)));
+              return (
+                <article
+                  key={log._id}
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 transition hover:border-indigo-200 hover:bg-white sm:items-center sm:p-3.5"
+                >
+                  <div className="flex min-w-0 items-start gap-3 sm:items-center">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 sm:h-10 sm:w-10">
+                      <Clock className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <b className="block text-xs font-extrabold text-slate-900 sm:text-sm">{formatDate(log.date)}</b>
+                      <p className="mt-0.5 break-words text-[11.5px] leading-relaxed text-slate-500">
+                        In {formatDateTime(log.loginAt)} · Out {formatDateTime(log.logoutAt)} ·{" "}
+                        <span className={hasLogbook ? "font-semibold text-emerald-600" : "font-semibold text-amber-600"}>
+                          {hasLogbook ? "Logbook submitted" : "Logbook pending"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex w-max shrink-0 items-center rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700 ring-1 ring-indigo-200/60 sm:px-3 sm:text-xs">
+                    {log.hours || 0} hrs
+                  </span>
+                </article>
+              );
+            })}
+            {!recentLogs.length && (
+              <div className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
+                <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+                <b className="text-sm font-extrabold text-slate-900">No internship logs yet</b>
+                <p className="text-xs text-slate-500">Your daily check-in records will appear here after your first log in.</p>
+              </div>
+            )}
+          </div>
+          {totalLogCount > logsPerPage && (
+            <div className="slms-log-pagination mt-4">
+              <button type="button" disabled={currentLogPage === 1} onClick={() => setLogPage((page) => Math.max(1, page - 1))}><ChevronLeft size={15} /> Prev</button>
+              <span>Page {currentLogPage} of {totalLogPages}</span>
+              <button type="button" disabled={currentLogPage === totalLogPages} onClick={() => setLogPage((page) => Math.min(totalLogPages, page + 1))}>Next <ChevronRight size={15} /></button>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Today's Shift Checklist */}
+        <section className="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 lg:col-span-4">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-base font-extrabold text-slate-900">Today&apos;s Checklist</h2>
+            <p className="text-xs text-slate-500">Daily hospital duty steps</p>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {[
+              { title: "Selfie Check-In", desc: todayLog?.loginAt ? `Done at ${formatDateTime(todayLog.loginAt)}` : "Tap Start Duty above", done: Boolean(todayLog?.loginAt) },
+              { title: "Selfie Check-Out", desc: todayLog?.logoutAt ? `Done at ${formatDateTime(todayLog.logoutAt)}` : "Complete at end of shift", done: Boolean(todayLog?.logoutAt) },
+              { title: "Daily Logbook", desc: todayLogbook ? "Submitted for review" : "Add entry in Logbook tab", done: Boolean(todayLogbook) },
+            ].map((step) => (
+              <div
+                key={step.title}
+                className={`flex items-center gap-3 rounded-2xl border p-3.5 ${
+                  step.done ? "border-emerald-200/80 bg-emerald-50/50" : "border-slate-200/80 bg-slate-50/40"
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                    step.done ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-500"
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <b className="block text-xs font-extrabold text-slate-900">{step.title}</b>
+                  <span className="block break-words text-[11px] leading-snug text-slate-500">{step.desc}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-slate-50 p-3 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/60">
+            Logbooks submitted: <strong className="text-slate-900">{submittedLogbooksCount}/{data.internshipLogs.length || 0}</strong>
+          </div>
+        </section>
+      </div>
       {logsCalendarOpen && (
         <div className="slms-modal-overlay" onClick={() => setLogsCalendarOpen(false)}>
           <div className="slms-log-calendar-modal" onClick={(event) => event.stopPropagation()}>
@@ -1629,93 +2585,42 @@ function Logbook({ data, token, onDone }: { data: LmsData; token: string; onDone
   const todayInternshipLog = data.internshipLogs.find((log) => dateInputKey(log.date) === todayKey);
   const todayLogbook = data.logbookEntries.find((entry) => dateInputKey(entry.date) === todayKey);
   const isTodayLogbookRequired = Boolean(todayInternshipLog?.loginAt && todayInternshipLog.logoutAt && !todayLogbook);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = async (form: HTMLFormElement) => {
     setBusy(true);
-    const form = event.currentTarget;
     try {
       await api("/api/student/logbook", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form).entries())) });
-      form.reset();
-      setLogbookTab("entries");
       onDone();
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to submit logbook");
+      return false;
     } finally {
       setBusy(false);
     }
   };
   return (
-    <div className="slms-logbook-shell">
-      <div className="slms-logbook-tabs">
-        <button type="button" className={logbookTab === "entries" ? "active" : ""} onClick={() => setLogbookTab("entries")}><FileText size={15} /> My Entries</button>
-        <button type="button" className={logbookTab === "new" ? "active" : ""} onClick={() => setLogbookTab("new")}><NotebookPen size={15} /> New Entry{isTodayLogbookRequired && <span className="slms-tab-alert">Required</span>}</button>
-      </div>
-      {logbookTab === "new" && <section className="slms-card slms-logbook-compose-card">
-        <div className="slms-card-head compact">
-          <div>
-            <h2>New logbook entry</h2>
-            <p>Record today's hospital learning</p>
-          </div>
-        </div>
-        {!data.internship ? (
-          <LogbookEmptyState
-            type="locked"
-            title="Internship logbook is locked for now"
-            caption="Once your internship posting is assigned, you can record daily work, learnings, and supervisor updates here."
-          />
-        ) : (
-          <form className="slms-form" onSubmit={submit}>
-            <div className="slms-logbook-form-row">
-              <label>Date<input name="date" type="date" value={dateInputKey()} readOnly required /></label>
-              <label>Department / Area<input name="departmentArea" placeholder="ICU, front office, billing..." required /></label>
-            </div>
-            <label>Activities performed<textarea name="activitiesPerformed" placeholder="What work did you observe or perform today?" required /></label>
-            <label>Key learnings<textarea name="keyLearnings" placeholder="What did you understand better today?" required /></label>
-            <label>Challenges / Questions<textarea name="challenges" placeholder="Any doubts, blockers, or questions for faculty?" /></label>
-            <button disabled={busy}><NotebookPen size={16} /> {busy ? "Saving..." : "Submit logbook"}</button>
-          </form>
-        )}
-      </section>}
-      {logbookTab === "entries" && <section className="slms-card slms-logbook-list-card">
-        <div className="slms-card-head compact">
-          <div>
-            <h2>My logbook</h2>
-            <p>{data.logbookEntries.length} submitted entries</p>
-          </div>
-          {data.logbookEntries.length > 0 && <span className="slms-mini-chip">{data.logbookEntries.filter((entry) => entry.verified).length} verified</span>}
-        </div>
-        <div className="slms-logbook-timeline">
-          {data.logbookEntries.map((entry) => (
-            <article className="slms-logbook-entry" key={entry._id}>
-              <div className="slms-logbook-date">
-                <span>{new Intl.DateTimeFormat("en-IN", { day: "2-digit" }).format(new Date(entry.date))}</span>
-                <small>{new Intl.DateTimeFormat("en-IN", { month: "short" }).format(new Date(entry.date))}</small>
-              </div>
-              <div className="slms-logbook-entry-body">
-                <div className="slms-logbook-entry-head">
-                  <div>
-                    <h3>{entry.departmentArea}</h3>
-                    <p>{formatDate(entry.date)}</p>
-                  </div>
-                  <StatusPill value={entry.verified ? "Verified" : "Pending Review"} />
-                </div>
-                <div className="slms-logbook-note-grid">
-                  <div><MessageSquareText size={15} /><span>Activities</span><p>{entry.activitiesPerformed}</p></div>
-                  <div><Lightbulb size={15} /><span>Key learnings</span><p>{entry.keyLearnings}</p></div>
-                  {entry.challenges && <div><FileText size={15} /><span>Questions</span><p>{entry.challenges}</p></div>}
-                  {(entry.supervisorRemark || entry.verifiedBy) && <div><CheckCircle2 size={15} /><span>Faculty review</span><p>{entry.supervisorRemark || "Reviewed"}{entry.verifiedBy ? ` | ${entry.verifiedBy}` : ""}</p></div>}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-        {!data.logbookEntries.length && (
-          <LogbookEmptyState
-            type={data.internship ? "write" : "locked"}
-            title={data.internship ? "No logbook entries submitted yet" : "Your submitted logbook will appear here"}
-            caption={data.internship ? "Add your first entry after completing an internship day so faculty can review your progress." : "After your internship starts, every entry you submit will be listed here with review status."}
-          />
-        )}
-      </section>}
-    </div>
+    <StudentLmsLogbook
+      entries={data.logbookEntries}
+      hasInternship={Boolean(data.internship)}
+      isTodayLogbookRequired={isTodayLogbookRequired}
+      todayDateKey={todayKey}
+      busy={busy}
+      onSubmit={submit}
+      lockedState={
+        <LogbookEmptyState
+          type="locked"
+          title="Internship logbook is locked for now"
+          caption="Once your internship posting is assigned, you can record daily work, learnings, and supervisor updates here."
+        />
+      }
+      emptyWriteState={
+        <LogbookEmptyState
+          type={data.internship ? "write" : "locked"}
+          title={data.internship ? "No logbook entries submitted yet" : "Your submitted logbook will appear here"}
+          caption={data.internship ? "Add your first entry after completing an internship day so faculty can review your progress." : "After your internship starts, every entry you submit will be listed here with review status."}
+        />
+      }
+    />
   );
 }
 
@@ -1819,5 +2724,9 @@ function StudentLmsStyles() {
     .slms-nav-badge{margin-left:auto;min-width:22px;height:22px;border-radius:999px;background:#eef2ff;color:#3157f6;border:1px solid rgba(126,148,255,.38);display:grid;place-items:center;padding:0 7px;font-size:10.5px;font-style:normal;font-weight:900;box-shadow:0 6px 14px rgba(83,107,255,.16)}.slms-nav-dot{position:relative;min-width:10px;width:10px;height:10px;padding:0;border:0;background:#18a889;box-shadow:0 0 0 4px rgba(24,168,137,.13),0 8px 16px rgba(24,168,137,.24)}.slms-nav-dot:after{content:"";position:absolute;inset:-4px;border-radius:999px;border:1px solid rgba(24,168,137,.35);animation:slms-nav-pulse 1.8s ease-out infinite}@keyframes slms-nav-pulse{0%{transform:scale(.7);opacity:.8}70%,100%{transform:scale(1.8);opacity:0}}.slms-duty-card{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:14px;border-color:#f2d49a;background:linear-gradient(135deg,#fff 0%,#fff7e8 100%);padding:14px 16px}.slms-duty-card>span{width:42px;height:42px;border-radius:13px;background:#fff1cf;color:#b4750b;display:grid;place-items:center}.slms-duty-card small,.slms-duty-modal small{display:block;color:#536bff;font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:.06em}.slms-duty-card b{display:block;color:#061633;font-size:14.5px;line-height:19px;margin-top:3px}.slms-duty-card p{margin:4px 0 0;color:#7c86a1;font-size:12px}.slms-duty-card button,.slms-duty-actions button:last-child{height:38px;border:0;border-radius:10px;background:#536bff;color:#fff;padding:0 14px;font-weight:900;box-shadow:0 10px 22px rgba(83,107,255,.22)}.slms-duty-modal{width:min(430px,calc(100vw - 28px));background:#fff;border:1px solid #dce3f0;border-radius:18px;box-shadow:0 28px 90px rgba(6,15,40,.3);padding:22px;display:grid;gap:14px}.slms-duty-icon{width:52px;height:52px;border-radius:16px;background:#fff7e8;color:#b4750b;display:grid;place-items:center}.slms-duty-modal h2{margin:5px 0 0;color:#061633;font-size:22px;line-height:28px}.slms-duty-modal p{margin:7px 0 0;color:#7c86a1;font-size:13px;line-height:19px}.slms-duty-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:4px}.slms-duty-actions .ghost{height:38px;border:1px solid #dce3f0;border-radius:10px;background:#fff;color:#405070;padding:0 14px;font-weight:900}@media(max-width:700px){.slms-nav-badge{position:absolute;right:10px}.slms-nav-dot{right:16px}.slms-duty-card{grid-template-columns:38px minmax(0,1fr);align-items:start}.slms-duty-card button{grid-column:1/-1;width:100%}.slms-duty-modal{padding:18px;border-radius:16px}.slms-duty-actions{display:grid;grid-template-columns:1fr}.slms-duty-actions button{width:100%}}
     .slms-notes-page{display:grid;gap:14px}.slms-notes-hero{position:relative;overflow:hidden;border:1px solid #dce3f0;border-radius:16px;background:linear-gradient(135deg,#10192f 0%,#243d91 68%,#18a889 145%);color:#fff;min-height:132px;padding:22px;display:flex;align-items:center;justify-content:space-between;gap:16px}.slms-notes-hero:after{content:"";position:absolute;right:-42px;top:-60px;width:180px;height:180px;border-radius:999px;background:rgba(255,255,255,.08)}.slms-notes-hero small{display:block;color:#bfd0ff;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.06em}.slms-notes-hero h2{margin:7px 0 5px;font-size:30px;line-height:36px}.slms-notes-hero p{margin:0;color:#dce5ff}.slms-notes-hero>span{position:relative;z-index:1;height:34px;border-radius:999px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.18);display:inline-flex;align-items:center;padding:0 13px;font-size:12px;font-weight:900;white-space:nowrap}.slms-notes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}.slms-note-card{min-height:150px;border:1px solid #dce3f0;border-radius:16px;background:#fff;padding:16px;display:grid;grid-template-columns:46px minmax(0,1fr);gap:13px;align-items:start;box-shadow:0 1px 2px rgba(16,20,40,.04)}.slms-note-icon{width:46px;height:46px;border-radius:14px;background:#eef2ff;color:#536bff;display:grid;place-items:center}.slms-note-body{min-width:0}.slms-note-body small{display:block;color:#536bff;font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:.05em}.slms-note-body h3{margin:5px 0 5px;color:#061633;font-size:16px;line-height:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slms-note-body p{margin:0 0 8px;color:#52607a;font-size:12.5px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.slms-note-body div{color:#8f98b2;font-size:11.5px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slms-note-actions{grid-column:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.slms-note-actions button{height:36px;width:max-content;border:1px solid #dce3f0;border-radius:10px;background:#fff;color:#3157f6;padding:0 12px;font-size:12px;font-weight:900;display:inline-flex;align-items:center;gap:7px}.slms-note-actions button:hover{background:#eef2ff;border-color:#cdd7ff}.slms-notes-empty{grid-column:1/-1;min-height:240px;display:grid;place-items:center;text-align:center;align-content:center;gap:8px}.slms-notes-empty span{width:56px;height:56px;border-radius:16px;background:#eef2ff;color:#536bff;display:grid;place-items:center}.slms-notes-empty h2{margin:4px 0 0;font-size:18px}.slms-notes-empty p{margin:0;max-width:360px;color:#8f98b2}@media(max-width:700px){.slms-notes-hero{min-height:0;border-radius:14px;padding:18px;align-items:flex-start;flex-direction:column}.slms-notes-hero h2{font-size:24px;line-height:30px}.slms-notes-grid{grid-template-columns:1fr}.slms-note-card{grid-template-columns:42px minmax(0,1fr);border-radius:14px;padding:14px}.slms-note-icon{width:42px;height:42px}.slms-note-actions{grid-column:1/-1}.slms-note-actions button{width:100%;justify-content:center}.slms-note-body h3{white-space:normal}.slms-note-body div{white-space:normal}}
       .slms-nps-overlay{z-index:1200;background:rgba(7,14,32,.62);backdrop-filter:blur(4px);padding:18px}.slms-nps-modal{width:min(720px,100%);max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:none;background:#fff;border:1px solid #dce3f0;border-radius:22px;box-shadow:0 28px 90px rgba(6,15,40,.34);padding:0;display:grid}.slms-nps-modal::-webkit-scrollbar{display:none}.slms-nps-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:24px 24px 20px;background:linear-gradient(135deg,#fbfcff 0%,#eef4ff 100%);border-bottom:1px solid #e5ebf6}.slms-nps-head small{display:block;color:#536bff;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.slms-nps-head h2{margin:6px 0 7px;font-size:25px;line-height:31px;color:#061633}.slms-nps-head p{margin:0;color:#52607a;font-size:13px;line-height:19px}.slms-nps-head>span{min-width:62px;height:38px;border-radius:999px;background:#fff;color:#536bff;font-weight:900;display:grid;place-items:center;box-shadow:0 8px 22px rgba(83,107,255,.14)}.slms-nps-score-wrap{padding:22px 24px 4px}.slms-nps-score-grid{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:8px}.slms-nps-score-grid button{height:46px;border:1px solid #dce3f0;border-radius:12px;background:#fff;color:#405070;font-weight:900;transition:.18s ease}.slms-nps-score-grid button:hover{transform:translateY(-1px);border-color:#536bff;box-shadow:0 8px 18px rgba(83,107,255,.14)}.slms-nps-score-grid button.low.active{background:#ffe8e8;border-color:#f7b9b9;color:#c62828}.slms-nps-score-grid button.mid.active{background:#fff4da;border-color:#f0cd7f;color:#a66b00}.slms-nps-score-grid button.high.active{background:#ddfbef;border-color:#abe8d0;color:#008060}.slms-nps-scale{display:flex;justify-content:space-between;margin-top:8px;color:#8b95ad;font-size:11.5px;font-weight:800}.slms-nps-section-title{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 8px}.slms-nps-section-title b{font-size:13px;color:#061633}.slms-nps-section-title span{font-size:11.5px;font-weight:900;color:#536bff;background:#eef2ff;border-radius:999px;padding:6px 10px}.slms-nps-stars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 24px 18px}.slms-nps-stars>div{display:grid;gap:12px;border:1px solid #edf1f7;border-radius:16px;background:#fbfcff;padding:14px}.slms-nps-stars span{font-size:12.5px;font-weight:900;color:#405070}.slms-nps-stars div div{display:flex;gap:6px}.slms-nps-stars button{width:34px;height:34px;border:0;border-radius:10px;background:#eef2f8;color:#b7c1d4;display:grid;place-items:center;transition:.16s ease}.slms-nps-stars button:hover{color:#f5a623;background:#fff7e6}.slms-nps-stars button.active{background:#fff4da;color:#f5a623}.slms-nps-text{display:grid;gap:9px;color:#405070;font-size:12.5px;font-weight:900;padding:0 24px 18px}.slms-nps-text>span{display:flex;align-items:center;justify-content:space-between;gap:10px}.slms-nps-text>span b{font-size:11px;color:#9aa4b8}.slms-nps-text textarea{min-height:96px;border:1px solid #dce3f0;border-radius:14px;padding:12px 13px;font:inherit;resize:vertical;outline:none}.slms-nps-text textarea:focus{border-color:#536bff;box-shadow:0 0 0 3px rgba(83,107,255,.12)}.slms-nps-actions{position:sticky;bottom:0;padding:14px 24px 24px;background:linear-gradient(180deg,rgba(255,255,255,.78),#fff 35%)}.slms-nps-submit{width:100%;height:46px;border:0;border-radius:13px;background:#536bff;color:#fff;font-weight:900;box-shadow:0 10px 24px rgba(83,107,255,.24)}.slms-nps-submit:disabled{opacity:.55;cursor:not-allowed}.slms-pill.submitted,.slms-pill.done{background:#ddfbef;color:#008060}.slms-pill.required{background:#fff4da;color:#b77900}.slms-pill.awaiting{background:#eef2f8;color:#7c86a1}@media(max-width:720px){.slms-nps-overlay{padding:8px;align-items:flex-start}.slms-nps-modal{width:100%;max-height:calc(100dvh - 16px);border-radius:18px}.slms-nps-head{padding:16px 16px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}.slms-nps-head>span{align-self:start;min-width:56px;height:34px;font-size:13px}.slms-nps-head h2{font-size:20px;line-height:25px;margin:6px 0}.slms-nps-head p{font-size:12.5px;line-height:18px}.slms-nps-score-wrap{padding:14px 16px 2px}.slms-nps-score-grid{grid-template-columns:repeat(6,1fr);gap:7px}.slms-nps-score-grid button{height:39px;border-radius:10px}.slms-nps-scale{margin-top:7px;font-size:11px}.slms-nps-section-title{padding:13px 16px 8px}.slms-nps-section-title span{padding:5px 9px;font-size:11px}.slms-nps-stars{grid-template-columns:1fr;padding:0 16px 12px;gap:10px}.slms-nps-stars>div{gap:10px;border-radius:14px;padding:12px}.slms-nps-stars div div{width:100%;justify-content:space-between}.slms-nps-stars button{width:36px;height:34px;border-radius:10px}.slms-nps-text{padding:0 16px 12px}.slms-nps-text>span{align-items:flex-start;flex-direction:column;gap:4px}.slms-nps-text textarea{min-height:76px}.slms-nps-actions{padding:10px 16px 14px}.slms-nps-submit{height:44px}}@media(max-width:390px){.slms-nps-overlay{padding:6px}.slms-nps-modal{max-height:calc(100dvh - 12px);border-radius:16px}.slms-nps-head{padding:14px}.slms-nps-score-wrap{padding:12px 14px 2px}.slms-nps-score-grid button{height:38px}.slms-nps-section-title{padding:12px 14px 7px}.slms-nps-stars{padding:0 14px 10px}.slms-nps-stars button{width:33px;height:32px}.slms-nps-head h2{font-size:19px;line-height:24px}.slms-nps-actions{padding:8px 14px 12px}}
-    .slms-internship-duty-fact{grid-column:span 2;align-content:start!important;gap:4px}.slms-internship-duty-fact small{display:block!important;margin-top:2px;color:#66738f!important;font-size:11.5px!important;line-height:16px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important;white-space:normal!important}@media(max-width:760px){.slms-internship-duty-fact{grid-column:1 / -1}}`}</style>;
+    .slms-internship-duty-fact{grid-column:span 2;align-content:start!important;gap:4px}.slms-internship-duty-fact small{display:block!important;margin-top:2px;color:#66738f!important;font-size:11.5px!important;line-height:16px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important;white-space:normal!important}@media(max-width:760px){.slms-internship-duty-fact{grid-column:1 / -1}}
+    .slms-mobile-bottom-nav{display:none}@media(max-width:980px){.slms-content{background:#f6f8fc!important;padding:10px 12px 104px!important}.slms-mobile-bottom-nav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:650;height:62px;padding:5px 6px;border-radius:20px;background:rgba(15,23,42,.94);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;box-shadow:0 18px 40px rgba(15,23,42,.22)}.slms-mobile-bottom-nav button{border:0;background:transparent;border-radius:14px;color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:9px;letter-spacing:-.02em;font-weight:700;padding:5px 2px;min-width:0;white-space:nowrap;cursor:pointer;transition:all .16s ease}.slms-mobile-bottom-nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}.slms-mobile-bottom-nav button.active{color:#fff;background:linear-gradient(135deg,#4f46e5,#6366f1);box-shadow:0 6px 16px rgba(79,70,229,.28)}.slms-mobile-nav-icon{position:relative;display:inline-flex}.slms-mobile-nav-icon i{position:absolute;right:-3px;top:-2px;width:8px;height:8px;border-radius:999px;background:#34d399;border:1.5px solid #0f172a}}
+    .slms-topbar{position:sticky!important;top:0;z-index:50;margin:0 -20px!important;padding:12px 22px!important;background:rgba(255,255,255,.82)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(226,232,240,.85)!important;display:flex!important;align-items:center!important;gap:14px;box-shadow:0 4px 20px rgba(15,23,42,.03)}.slms-topbar-title{min-width:0;display:grid;gap:3px}.slms-topbar-meta{display:flex;align-items:center;gap:8px;min-width:0}.slms-phase-pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:10.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}.slms-phase-pill i{width:6px;height:6px;border-radius:999px;background:#4f46e5}.slms-batch-text{color:#64748b;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slms-topbar h1{margin:0!important;font-size:20px!important;line-height:24px!important;font-weight:800!important;letter-spacing:-.02em;color:#0f172a!important}.slms-topbar-student{display:flex;align-items:center;gap:9px;padding:5px 11px 5px 6px;border-radius:999px;background:#f8fafc;border:1px solid #e2e8f0}.slms-topbar-student>span{width:28px;height:28px;border-radius:999px;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center}.slms-topbar-student b{display:block;font-size:12px;line-height:14px;color:#0f172a;max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slms-topbar-student small{display:block;font-size:10px;line-height:12px;color:#64748b}.slms-notification-button{width:40px!important;height:40px!important;border-radius:12px!important;border:1px solid #e2e8f0!important;background:#fff!important;color:#334155!important;transition:all .15s ease}.slms-notification-button:hover{border-color:#c7d2fe!important;background:#eef2ff!important;color:#4f46e5!important}@media(max-width:980px){.slms-topbar{margin:0 -14px!important;padding:11px 14px!important;display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;gap:10px}.slms-topbar-student{display:none}.slms-topbar h1{font-size:18px!important;line-height:22px!important}.slms-batch-text{display:none}}
+    @media(min-width:981px){.slms-page:not(.slms-login-page){grid-template-columns:auto 1fr!important;background:#f4f7fb!important}.slms-content{background:#f4f7fb!important;padding:6px 18px 24px 18px!important;gap:16px!important;min-width:0!important}.slms-topbar{position:sticky!important;top:6px!important;z-index:50;min-height:64px!important;margin:0 0 4px 0!important;border-radius:20px!important;border:1px solid rgba(226,232,240,.9)!important;box-shadow:none!important}}
+    @media(max-width:980px){.slms-page:not(.slms-login-page){grid-template-columns:1fr!important;overflow-x:clip!important}.slms-content{min-width:0!important;width:100%!important;max-width:100vw!important;overflow-x:clip!important}.slms-topbar{position:sticky!important;top:0!important;z-index:60!important;margin:-10px -12px 4px!important;padding:10px 14px!important;display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;gap:10px;width:auto!important;box-sizing:border-box!important}.slms-topbar-student{display:none}.slms-topbar h1{font-size:18px!important;line-height:22px!important}.slms-batch-text{display:none}}`}</style>;
 }
