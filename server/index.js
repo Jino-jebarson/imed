@@ -679,6 +679,10 @@ const internshipAssignmentSchema = new mongoose.Schema({
   durationValue: { type: Number, default: 3 },
   durationUnit: { type: String, enum: ["days", "weeks", "months"], default: "months" },
   expectedEndDate: { type: Date, required: true },
+  workDays: [{ type: Number, enum: [0, 1, 2, 3, 4, 5, 6] }],
+  dutyStartTime: { type: String, default: "09:00", trim: true },
+  dutyEndTime: { type: String, default: "17:00", trim: true },
+  graceMinutes: { type: Number, default: 60, min: 0, max: 240 },
   actualEndDate: { type: Date },
   status: { type: String, enum: ["Assigned", "Active", "Completed", "Terminated"], default: "Assigned" },
   departmentRotation: { type: String, default: "", trim: true },
@@ -700,6 +704,16 @@ const internshipLogSchema = new mongoose.Schema({
   flagReason: { type: String, default: "" },
 }, { timestamps: true });
 internshipLogSchema.index({ assignmentId: 1, studentId: 1, date: 1 }, { unique: true });
+
+const internshipAttendanceExceptionSchema = new mongoose.Schema({
+  assignmentId: { type: mongoose.Schema.Types.ObjectId, ref: "InternshipAssignment", required: true },
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
+  date: { type: Date, required: true },
+  reason: { type: String, required: true, trim: true, maxlength: 300 },
+  status: { type: String, enum: ["Excused"], default: "Excused" },
+  updatedBy: { type: String, default: "" },
+}, { timestamps: true });
+internshipAttendanceExceptionSchema.index({ assignmentId: 1, studentId: 1, date: 1 }, { unique: true });
 
 const logbookEntrySchema = new mongoose.Schema({
   assignmentId: { type: mongoose.Schema.Types.ObjectId, ref: "InternshipAssignment", required: true },
@@ -817,6 +831,7 @@ const PracticalRecord = mongoose.model("PracticalRecord", practicalRecordSchema)
 const StudyNote = mongoose.model("StudyNote", studyNoteSchema);
 const InternshipAssignment = mongoose.model("InternshipAssignment", internshipAssignmentSchema);
 const InternshipLog = mongoose.model("InternshipLog", internshipLogSchema);
+const InternshipAttendanceException = mongoose.model("InternshipAttendanceException", internshipAttendanceExceptionSchema);
 const LogbookEntry = mongoose.model("LogbookEntry", logbookEntrySchema);
 const NpsResponse = mongoose.model("NpsResponse", npsResponseSchema);
 const InventoryItem = mongoose.model("InventoryItem", inventoryItemSchema);
@@ -2015,12 +2030,13 @@ app.post("/api/student/internship/log", requireStudentAuth, leadDocumentUpload.s
   if (!req.file) return sendError(res, 400, "Photo is required");
   const assignment = await InternshipAssignment.findOne({ studentId: req.student._id, status: { $in: ["Assigned", "Active"] } });
   if (!assignment) return sendError(res, 400, "No active internship assignment found");
-  const day = attendanceDate(new Date());
+  const day = academyTodayDate();
   if (!day) return sendError(res, 400, "Invalid internship log date");
   const now = new Date();
   const startDay = attendanceDate(assignment.startDate);
   const endDay = attendanceDate(assignment.expectedEndDate);
   if ((startDay && day < startDay) || (endDay && day > endDay)) return sendError(res, 400, "Internship attendance is allowed only during assigned dates");
+  if (Array.isArray(assignment.workDays) && assignment.workDays.length && !assignment.workDays.includes(day.getUTCDay())) return sendError(res, 400, "Today is not part of your scheduled internship duty days");
   const photo = saveLeadDocument(req.file);
   const gps = String(req.body?.gps || "").trim();
   const existing = await InternshipLog.findOne({ assignmentId: assignment._id, studentId: req.student._id, date: day });
@@ -2058,8 +2074,8 @@ app.get("/api/student/internship/logs", requireStudentAuth, async (req, res) => 
 app.post("/api/student/logbook", requireStudentAuth, async (req, res) => {
   const assignment = await InternshipAssignment.findOne({ studentId: req.student._id, status: { $in: ["Assigned", "Active"] } }).lean();
   if (!assignment) return sendError(res, 400, "No active internship assignment found");
-  const day = attendanceDate(req.body?.date || new Date());
-  const today = attendanceDate(new Date());
+  const day = attendanceDate(req.body?.date || academyTodayDate());
+  const today = academyTodayDate();
   if (!day || !today || day.getTime() !== today.getTime()) return sendError(res, 400, "Logbook can be submitted only for today");
   const attendanceLog = await InternshipLog.findOne({ assignmentId: assignment._id, studentId: req.student._id, date: day }).lean();
   if (!attendanceLog?.loginAt || !attendanceLog?.logoutAt) return sendError(res, 400, "Complete internship log in and log out before submitting logbook");
@@ -3758,6 +3774,196 @@ app.get("/api/admin/internship/logs", requireAuth, async (req, res) => {
   });
 });
 
+app.get("/api/admin/internship/absence-report", requireAuth, async (req, res) => {
+  if (!canManageInternships(req.user)) return sendError(res, 403, "Internship absence reports are restricted to admin accounts");
+  const today = academyTodayDate();
+  const todayKey = today.toISOString().slice(0, 10);
+  const defaultFrom = new Date(today);
+  defaultFrom.setUTCDate(defaultFrom.getUTCDate() - 29);
+  const dateFrom = attendanceDate(req.query.dateFrom || defaultFrom.toISOString().slice(0, 10));
+  const requestedTo = attendanceDate(req.query.dateTo || todayKey);
+  if (!dateFrom || !requestedTo || dateFrom > requestedTo) return sendError(res, 400, "Choose a valid date range");
+  const dateTo = requestedTo > today ? today : requestedTo;
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  if (dateFrom > dateTo) return res.json({ ok: true, data: [], meta: paginationMeta(0, page, limit), summary: { assignments: 0, expectedDays: 0, presentDays: 0, absentDays: 0, incompleteDays: 0, excusedDays: 0, pendingDays: 0, schedulesMissing: 0 } });
+
+  const studentFilter = await scopedDataFilter(req, req.query);
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  if (q) {
+    const search = new RegExp(escapeRegex(q), "i");
+    const hospitalStudentIds = await InternshipAssignment.distinct("studentId", { facilityName: search });
+    addAndCondition(studentFilter, { $or: [{ fullName: search }, { admissionNumber: search }, { phone: search }, { batch: search }, { course: search }, { centre: search }, { _id: { $in: hospitalStudentIds } }] });
+  }
+  if (req.query.batch) addAndCondition(studentFilter, { batch: String(req.query.batch) });
+  const students = await Student.find(studentFilter).select("_id fullName admissionNumber batch course centre franchiseId").lean();
+  const studentById = new Map(students.map((student) => [String(student._id), student]));
+  const assignments = students.length ? await InternshipAssignment.find({
+    studentId: { $in: students.map((student) => student._id) },
+    status: { $in: ["Assigned", "Active", "Completed"] },
+    startDate: { $lte: dateTo },
+    expectedEndDate: { $gte: dateFrom },
+  }).lean() : [];
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const [logs, exceptions] = assignmentIds.length ? await Promise.all([
+    InternshipLog.find({ assignmentId: { $in: assignmentIds }, date: { $gte: dateFrom, $lte: dateTo } }).select("assignmentId date loginAt logoutAt").lean(),
+    InternshipAttendanceException.find({ assignmentId: { $in: assignmentIds }, date: { $gte: dateFrom, $lte: dateTo } }).select("assignmentId date reason updatedBy").lean(),
+  ]) : [[], []];
+  const recordByKey = new Map(logs.map((log) => [`${log.assignmentId}:${log.date.toISOString().slice(0, 10)}`, log]));
+  const exceptionByKey = new Map(exceptions.map((item) => [`${item.assignmentId}:${item.date.toISOString().slice(0, 10)}`, item]));
+  const nowParts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: googleCalendarTimeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((part) => [part.type, part.value]));
+  const currentMinutes = Number(nowParts.hour || 0) * 60 + Number(nowParts.minute || 0);
+  const rows = assignments.map((assignment) => {
+    const student = studentById.get(String(assignment.studentId));
+    if (!student) return null;
+    const workDays = Array.isArray(assignment.workDays) ? assignment.workDays : [];
+    const counts = { expectedDays: 0, presentDays: 0, absentDays: 0, incompleteDays: 0, excusedDays: 0, pendingDays: 0 };
+    const days = [];
+    if (workDays.length) {
+      const startAt = attendanceDate(assignment.startDate);
+      const endAt = attendanceDate(assignment.actualEndDate || assignment.expectedEndDate);
+      const start = startAt > dateFrom ? startAt : dateFrom;
+      const end = endAt < dateTo ? endAt : dateTo;
+      for (const day = new Date(start); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+        if (!workDays.includes(day.getUTCDay())) continue;
+        const date = day.toISOString().slice(0, 10);
+        const key = `${assignment._id}:${date}`;
+        const log = recordByKey.get(key);
+        const exception = exceptionByKey.get(key);
+        const [endHour, endMinute] = String(assignment.dutyEndTime || "17:00").split(":").map(Number);
+        const isDue = date < todayKey || (date === todayKey && currentMinutes >= endHour * 60 + endMinute + Number(assignment.graceMinutes || 0));
+        let status = "Pending";
+        if (exception) {
+          status = "Excused";
+          counts.excusedDays += 1;
+        } else if (log?.loginAt) {
+          status = !log.logoutAt && isDue ? "Incomplete" : !log.logoutAt ? "In progress" : "Present";
+          counts.presentDays += 1;
+          if (!log.logoutAt && isDue) counts.incompleteDays += 1;
+        } else if (isDue) {
+          status = "Absent";
+          counts.absentDays += 1;
+        } else {
+          counts.pendingDays += 1;
+        }
+        if ((isDue || log?.loginAt) && !exception) counts.expectedDays += 1;
+        days.push({ date, status, reason: exception?.reason || "", loginAt: log?.loginAt || null, logoutAt: log?.logoutAt || null, updatedBy: exception?.updatedBy || "" });
+      }
+    }
+    return {
+      rowId: String(assignment._id), assignmentId: String(assignment._id), studentId: String(student._id), studentName: student.fullName,
+      admissionNumber: student.admissionNumber || "", batch: student.batch || "", course: student.course || "", centre: student.centre || "", facilityName: assignment.facilityName || "",
+      startDate: attendanceDate(assignment.startDate)?.toISOString().slice(0, 10) || "", expectedEndDate: attendanceDate(assignment.actualEndDate || assignment.expectedEndDate)?.toISOString().slice(0, 10) || "",
+      workDays, dutyStartTime: assignment.dutyStartTime || "", dutyEndTime: assignment.dutyEndTime || "", graceMinutes: Number(assignment.graceMinutes ?? 60),
+      scheduleMissing: !workDays.length, ...counts, attendancePercent: counts.expectedDays ? Math.round((counts.presentDays / counts.expectedDays) * 1000) / 10 : null, days,
+    };
+  }).filter(Boolean);
+  const onlyAbsent = [true, "true", "1"].includes(req.query.onlyAbsent);
+  const filteredRows = onlyAbsent ? rows.filter((row) => row.absentDays > 0) : rows;
+  filteredRows.sort((left, right) => right.absentDays - left.absentDays || left.studentName.localeCompare(right.studentName));
+  const summary = filteredRows.reduce((result, row) => ({
+    assignments: result.assignments + 1, expectedDays: result.expectedDays + row.expectedDays, presentDays: result.presentDays + row.presentDays,
+    absentDays: result.absentDays + row.absentDays, incompleteDays: result.incompleteDays + row.incompleteDays,
+    excusedDays: result.excusedDays + row.excusedDays, pendingDays: result.pendingDays + row.pendingDays,
+    schedulesMissing: result.schedulesMissing + (row.scheduleMissing ? 1 : 0),
+  }), { assignments: 0, expectedDays: 0, presentDays: 0, absentDays: 0, incompleteDays: 0, excusedDays: 0, pendingDays: 0, schedulesMissing: 0 });
+  res.json({ ok: true, data: filteredRows.slice(skip, skip + limit), meta: paginationMeta(filteredRows.length, page, limit), summary });
+});
+
+app.put("/api/admin/internship/:assignmentId/attendance-exceptions/:date", requireAuth, async (req, res) => {
+  if (!canManageInternships(req.user)) return sendError(res, 403, "Internship attendance is restricted to admin accounts");
+  if (!mongoose.isValidObjectId(req.params.assignmentId)) return sendError(res, 400, "Invalid internship assignment");
+  const date = attendanceDate(req.params.date);
+  if (!date) return sendError(res, 400, "Choose a valid duty date");
+  const assignment = await InternshipAssignment.findById(req.params.assignmentId).lean();
+  if (!assignment) return sendError(res, 404, "Internship assignment not found");
+  const student = await Student.findById(assignment.studentId).lean();
+  if (!student || !(await canAccessRecord(req, student))) return sendError(res, 403, "You can access only permitted records");
+  if (!Array.isArray(assignment.workDays) || !assignment.workDays.includes(date.getUTCDay())) return sendError(res, 400, "This date is not a scheduled internship duty day");
+  const start = attendanceDate(assignment.startDate);
+  const end = attendanceDate(assignment.actualEndDate || assignment.expectedEndDate);
+  if (date < start || date > end) return sendError(res, 400, "Date is outside this internship assignment");
+  if (await InternshipLog.exists({ assignmentId: assignment._id, date, loginAt: { $exists: true } })) return sendError(res, 409, "A check-in exists for this date and cannot be marked excused");
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5 || reason.length > 300) return sendError(res, 400, "Enter an excused-day reason between 5 and 300 characters");
+  const exception = await InternshipAttendanceException.findOneAndUpdate(
+    { assignmentId: assignment._id, studentId: student._id, date },
+    { $set: { reason, updatedBy: req.user.name || req.user.email || "Admin", status: "Excused" }, $setOnInsert: { assignmentId: assignment._id, studentId: student._id, date } },
+    { upsert: true, new: true, runValidators: true },
+  ).lean();
+  res.json({ ok: true, data: exception });
+});
+
+app.delete("/api/admin/internship/:assignmentId/attendance-exceptions/:date", requireAuth, async (req, res) => {
+  if (!canManageInternships(req.user)) return sendError(res, 403, "Internship attendance is restricted to admin accounts");
+  if (!mongoose.isValidObjectId(req.params.assignmentId)) return sendError(res, 400, "Invalid internship assignment");
+  const date = attendanceDate(req.params.date);
+  if (!date) return sendError(res, 400, "Choose a valid duty date");
+  const assignment = await InternshipAssignment.findById(req.params.assignmentId).lean();
+  if (!assignment) return sendError(res, 404, "Internship assignment not found");
+  const student = await Student.findById(assignment.studentId).lean();
+  if (!student || !(await canAccessRecord(req, student))) return sendError(res, 403, "You can access only permitted records");
+  await InternshipAttendanceException.deleteOne({ assignmentId: assignment._id, studentId: student._id, date });
+  res.json({ ok: true, message: "Excused day removed" });
+});
+
+app.get("/api/admin/internship/ojl-report", requireAuth, async (req, res) => {
+  if (!canManageInternships(req.user)) return sendError(res, 403, "OJL reports are restricted to internship managers");
+  const today = academyTodayDate();
+  const todayKey = today.toISOString().slice(0, 10);
+  const defaultFrom = new Date(today);
+  defaultFrom.setUTCDate(defaultFrom.getUTCDate() - 29);
+  const dateFrom = attendanceDate(req.query.dateFrom || defaultFrom.toISOString().slice(0, 10));
+  const requestedTo = attendanceDate(req.query.dateTo || todayKey);
+  if (!dateFrom || !requestedTo || dateFrom > requestedTo) return sendError(res, 400, "Choose a valid date range");
+  const dateTo = requestedTo > today ? today : requestedTo;
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  if (dateFrom > dateTo) return res.json({ ok: true, data: [], meta: paginationMeta(0, page, limit), summary: { students: 0, completedDutyDays: 0, missingOjl: 0, pendingReview: 0, verified: 0 } });
+  const studentFilter = await scopedDataFilter(req, req.query);
+  const q = String(req.query.q || "").trim().slice(0, 120);
+  if (q) {
+    const search = new RegExp(escapeRegex(q), "i");
+    const hospitalStudentIds = await InternshipAssignment.distinct("studentId", { $or: ["facilityName", "facilityLocation", "departmentRotation"].map((field) => ({ [field]: search })) });
+    addAndCondition(studentFilter, { $or: [{ fullName: search }, { admissionNumber: search }, { phone: search }, { batch: search }, { course: search }, { centre: search }, { _id: { $in: hospitalStudentIds } }] });
+  }
+  if (req.query.batch) addAndCondition(studentFilter, { batch: String(req.query.batch) });
+  const students = await Student.find(studentFilter).select("_id fullName admissionNumber batch course centre franchiseId").lean();
+  const studentById = new Map(students.map((student) => [String(student._id), student]));
+  const assignments = students.length ? await InternshipAssignment.find({ studentId: { $in: students.map((student) => student._id) }, status: { $in: ["Assigned", "Active", "Completed"] }, startDate: { $lte: dateTo }, expectedEndDate: { $gte: dateFrom } }).lean() : [];
+  const assignmentById = new Map(assignments.map((assignment) => [String(assignment._id), assignment]));
+  const assignmentIds = assignments.map((assignment) => assignment._id);
+  const [logs, entries, exceptions] = assignmentIds.length ? await Promise.all([
+    InternshipLog.find({ assignmentId: { $in: assignmentIds }, date: { $gte: dateFrom, $lte: dateTo }, loginAt: { $ne: null }, logoutAt: { $ne: null } }).select("_id assignmentId studentId date loginAt logoutAt hours").lean(),
+    LogbookEntry.find({ assignmentId: { $in: assignmentIds }, date: { $gte: dateFrom, $lte: dateTo } }).select("_id assignmentId studentId date verified verifiedAt").lean(),
+    InternshipAttendanceException.find({ assignmentId: { $in: assignmentIds }, date: { $gte: dateFrom, $lte: dateTo } }).select("assignmentId date").lean(),
+  ]) : [[], [], []];
+  const entryByKey = new Map(entries.map((entry) => [`${entry.assignmentId}:${entry.date.toISOString().slice(0, 10)}`, entry]));
+  const excusedKeys = new Set(exceptions.map((item) => `${item.assignmentId}:${item.date.toISOString().slice(0, 10)}`));
+  const daysByAssignment = new Map();
+  for (const log of logs) {
+    const date = log.date.toISOString().slice(0, 10);
+    const key = `${log.assignmentId}:${date}`;
+    if (excusedKeys.has(key)) continue;
+    const entry = entryByKey.get(key);
+    const status = entry ? (entry.verified ? "Verified" : "Pending review") : "Missing";
+    const days = daysByAssignment.get(String(log.assignmentId)) || [];
+    days.push({ date, status, hours: log.hours || 0, loginAt: log.loginAt, logoutAt: log.logoutAt, logbookId: entry?._id || "" });
+    daysByAssignment.set(String(log.assignmentId), days);
+  }
+  const rows = assignments.flatMap((assignment) => {
+    const days = daysByAssignment.get(String(assignment._id));
+    const student = studentById.get(String(assignment.studentId));
+    if (!student || !days?.length) return [];
+    days.sort((left, right) => right.date.localeCompare(left.date));
+    const counts = { completedDutyDays: days.length, missingOjl: days.filter((day) => day.status === "Missing").length, pendingReview: days.filter((day) => day.status === "Pending review").length, verified: days.filter((day) => day.status === "Verified").length };
+    return [{ rowId: String(assignment._id), assignmentId: String(assignment._id), studentId: String(student._id), studentName: student.fullName, admissionNumber: student.admissionNumber || "", batch: student.batch || "", course: student.course || "", centre: student.centre || "", facilityName: assignment.facilityName || "", ...counts, days }];
+  });
+  const onlyMissing = [true, "true", "1"].includes(req.query.onlyMissing);
+  const filteredRows = onlyMissing ? rows.filter((row) => row.missingOjl > 0) : rows;
+  filteredRows.sort((left, right) => right.missingOjl - left.missingOjl || right.pendingReview - left.pendingReview || left.studentName.localeCompare(right.studentName));
+  const summary = filteredRows.reduce((result, row) => ({ students: result.students + 1, completedDutyDays: result.completedDutyDays + row.completedDutyDays, missingOjl: result.missingOjl + row.missingOjl, pendingReview: result.pendingReview + row.pendingReview, verified: result.verified + row.verified }), { students: 0, completedDutyDays: 0, missingOjl: 0, pendingReview: 0, verified: 0 });
+  res.json({ ok: true, data: filteredRows.slice(skip, skip + limit), meta: paginationMeta(filteredRows.length, page, limit), summary });
+});
+
 app.get("/api/admin/internship/logbooks", requireAuth, async (req, res) => {
   const studentClauses = [await scopedDataFilter(req, req.query)];
   if (isCounsellorAccount(req.user)) studentClauses.push({ counsellor: req.user.name });
@@ -3893,6 +4099,82 @@ app.get("/api/admin/attendance/summary", requireAuth, async (req, res) => {
   ]);
   const total = countResult[0]?.total || 0;
   res.json({ ok: true, data: summaries.map((item) => ({ ...item, studentId: item._id })), meta: paginationMeta(total, page, limit) });
+});
+
+app.get("/api/admin/attendance/report", requireAuth, async (req, res) => {
+  if (!isHeadAdmin(req.user) && !isFranchiseSuperAdmin(req.user)) return sendError(res, 403, "Attendance reports are restricted to admins");
+  const tenantFilter = await scopedDataFilter(req, req.query);
+  const conditions = [tenantFilter, attendanceRangeFilter(req.query), { classSessionId: { $type: "objectId" } }];
+  if (req.query.batch) conditions.push({ batch: String(req.query.batch) });
+  if (req.query.course) conditions.push({ course: String(req.query.course) });
+  if (req.query.nature && ["Theoretical", "Practical"].includes(String(req.query.nature))) conditions.push({ nature: String(req.query.nature) });
+  const search = String(req.query.search || "").trim();
+  if (search) {
+    const expression = new RegExp(escapeRegex(search), "i");
+    conditions.push({ $or: [{ studentName: expression }, { batch: expression }, { course: expression }] });
+  }
+  const match = { $and: conditions };
+  const threshold = Math.min(100, Math.max(0, Number.parseFloat(String(req.query.threshold || "75")) || 75));
+  const { page, limit, skip } = paginationFromQuery(req.query);
+  const thresholdMatch = req.query.onlyBelowThreshold === "true" ? [{ $match: { eligible: { $gt: 0 }, attendancePercent: { $lt: threshold } } }] : [];
+  const grouped = {
+    _id: { studentId: "$studentId", batch: "$batch", course: "$course", centre: "$centre" },
+    studentName: { $first: "$studentName" },
+    counsellor: { $first: "$counsellor" },
+    present: { $sum: { $cond: [{ $eq: ["$status", "Present"] }, 1, 0] } },
+    late: { $sum: { $cond: [{ $eq: ["$status", "Late"] }, 1, 0] } },
+    absent: { $sum: { $cond: [{ $eq: ["$status", "Absent"] }, 1, 0] } },
+    leave: { $sum: { $cond: [{ $eq: ["$status", "Leave"] }, 1, 0] } },
+    theoretical: { $sum: { $cond: [{ $eq: ["$nature", "Theoretical"] }, 1, 0] } },
+    practical: { $sum: { $cond: [{ $eq: ["$nature", "Practical"] }, 1, 0] } },
+    lastDate: { $max: "$date" },
+  };
+  const pipeline = [
+    { $match: match },
+    { $group: grouped },
+    { $addFields: {
+      attended: { $add: ["$present", "$late"] },
+      eligible: { $add: ["$present", "$late", "$absent"] },
+    } },
+    { $addFields: {
+      attendancePercent: { $cond: [{ $gt: ["$eligible", 0] }, { $round: [{ $multiply: [{ $divide: ["$attended", "$eligible"] }, 100] }, 1] }, null] },
+    } },
+    { $facet: {
+      data: [...thresholdMatch, { $sort: { studentName: 1, "_id.batch": 1 } }, { $skip: skip }, { $limit: limit }],
+      count: [...thresholdMatch, { $count: "total" }],
+      summary: [{ $group: {
+        _id: null,
+        students: { $sum: 1 },
+        belowThreshold: { $sum: { $cond: [{ $and: [{ $gt: ["$eligible", 0] }, { $lt: ["$attendancePercent", threshold] }] }, 1, 0] } },
+        averageAttendancePercent: { $avg: "$attendancePercent" },
+        attended: { $sum: "$attended" },
+        eligible: { $sum: "$eligible" },
+      } }],
+    } },
+  ];
+  const [result] = await Attendance.aggregate(pipeline);
+  const total = result?.count?.[0]?.total || 0;
+  const summary = result?.summary?.[0] || {};
+  res.json({
+    ok: true,
+    data: (result?.data || []).map((row) => ({
+      ...row,
+      rowId: `${row._id.studentId}:${row._id.batch || ""}:${row._id.course || ""}`,
+      studentId: row._id.studentId,
+      batch: row._id.batch || "",
+      course: row._id.course || "",
+      centre: row._id.centre || "",
+    })),
+    meta: paginationMeta(total, page, limit),
+    summary: {
+      students: summary.students || 0,
+      belowThreshold: summary.belowThreshold || 0,
+      averageAttendancePercent: summary.averageAttendancePercent == null ? null : Math.round(summary.averageAttendancePercent * 10) / 10,
+      attended: summary.attended || 0,
+      eligible: summary.eligible || 0,
+      threshold,
+    },
+  });
 });
 
 app.get("/api/admin/teacher-dashboard/analytics", requireAuth, async (req, res) => {
@@ -5016,6 +5298,7 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   const student = await Student.findById(req.params.id).lean();
   if (!student) return sendError(res, 404, "Student not found");
   if (!(await canAccessRecord(req, student))) return sendError(res, 403, "You can access only permitted records");
+  const existingAssignment = await InternshipAssignment.findOne({ studentId: student._id }).lean();
   const facilityName = String(req.body?.facilityName || "").trim();
   const facilityLocation = String(req.body?.facilityLocation || "").trim();
   const supervisorName = String(req.body?.supervisorName || "").trim();
@@ -5029,6 +5312,13 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   const durationValue = Math.max(1, Number(req.body?.durationValue || 3));
   const durationUnit = String(req.body?.durationUnit || "months").trim();
   const expectedEndDate = attendanceDate(req.body?.expectedEndDate || "") || (startDate ? internshipExpectedEndDate(startDate, durationValue, durationUnit) : null);
+  const requestedWorkDays = req.body?.workDays;
+  const workDays = Array.isArray(requestedWorkDays)
+    ? [...new Set(requestedWorkDays.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))].sort((left, right) => left - right)
+    : (existingAssignment?.workDays || []);
+  const dutyStartTime = String(req.body?.dutyStartTime || existingAssignment?.dutyStartTime || "09:00").trim();
+  const dutyEndTime = String(req.body?.dutyEndTime || existingAssignment?.dutyEndTime || "17:00").trim();
+  const graceMinutes = Number(req.body?.graceMinutes ?? existingAssignment?.graceMinutes ?? 60);
   const status = String(req.body?.status || "Assigned").trim();
   const waiveClassroomNps = [true, "true", "on", "1"].includes(req.body?.waiveClassroomNps);
   const waiverReason = String(req.body?.classroomNpsWaiverReason || "").trim();
@@ -5042,6 +5332,9 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
   if ((facilityLatitude === undefined) !== (facilityLongitude === undefined)) return sendError(res, 400, "Enter both hospital latitude and longitude");
   if (!startDate) return sendError(res, 400, "Start date is required");
   if (!expectedEndDate) return sendError(res, 400, "Expected end date is required");
+  if (!workDays.length) return sendError(res, 400, "Choose at least one internship duty day");
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(dutyStartTime) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(dutyEndTime) || dutyEndTime <= dutyStartTime) return sendError(res, 400, "Enter a valid same-day duty start and end time");
+  if (!Number.isInteger(graceMinutes) || graceMinutes < 0 || graceMinutes > 240) return sendError(res, 400, "Grace period must be between 0 and 240 minutes");
   if (!["days", "weeks", "months"].includes(durationUnit)) return sendError(res, 400, "Choose a valid duration unit");
   if (!["Assigned", "Active", "Completed", "Terminated"].includes(status)) return sendError(res, 400, "Choose a valid internship status");
   if (expectedEndDate < startDate) return sendError(res, 400, "Expected end date cannot be before start date");
@@ -5101,6 +5394,10 @@ app.put("/api/admin/students/:id/internship", requireAuth, async (req, res) => {
     durationValue,
     durationUnit,
     expectedEndDate,
+    workDays,
+    dutyStartTime,
+    dutyEndTime,
+    graceMinutes,
     status,
     departmentRotation: String(req.body?.departmentRotation || "").trim(),
     assignedBy: req.user.name || req.user.email || "Admin",
