@@ -9980,6 +9980,7 @@ function AlumniPanel({ students, meta, canManage, onPage, onPatch, onOpen }: { s
 function AttendanceReportPanel({ batches, onLoadReport, onOpenStudent }: { batches: Batch[]; onLoadReport: (filters: AttendanceReportFilters) => Promise<{ rows: AttendanceReportRow[]; meta: PaginationMeta }>; onOpenStudent: (row: AttendanceReportRow, filters: Pick<AttendanceReportFilters, "dateFrom" | "dateTo">) => void }) {
   const [dateFrom, setDateFrom] = useState(dateInputValueFromOffset(-29));
   const [dateTo, setDateTo] = useState(dateInputValue());
+  const [batch, setBatch] = useState("");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [threshold, setThreshold] = useState(75);
